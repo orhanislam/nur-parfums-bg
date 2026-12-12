@@ -1578,23 +1578,33 @@ a {
   overflow: hidden;
   box-shadow: var(--shadow-soft);
   display: grid;
-  grid-template-columns: 1.16fr 0.84fr;
+  grid-template-columns: 1.18fr 0.82fr;
   align-items: stretch;
 }
 
-.rug-gallery-pair {
+.rug-gallery-trio {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 3px;
   background-color: var(--bg-travertine);
+}
+
+.rug-gallery-stack {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 3px;
 }
 
 .rug-gallery-frame {
   position: relative;
-  aspect-ratio: 3 / 4;
   overflow: hidden;
   cursor: pointer;
   background-color: var(--bg-travertine);
+  min-height: 220px;
+}
+
+.rug-gallery-frame.main-frame {
+  min-height: 460px;
 }
 
 .rug-gallery-frame img {
@@ -1610,11 +1620,11 @@ a {
 
 .rug-angle-caption {
   position: absolute;
-  left: 12px;
-  bottom: 12px;
+  left: 11px;
+  bottom: 11px;
   padding: 4px 10px;
   border-radius: var(--radius-xs);
-  background-color: hsla(40, 38%, 98%, 0.92);
+  background-color: hsla(40, 38%, 98%, 0.93);
   backdrop-filter: blur(6px);
   border: 1px solid var(--line-subtle);
   font-size: 11px;
@@ -1662,8 +1672,11 @@ a {
 }
 
 @media (max-width: 540px) {
-  .rug-gallery-pair,
+  .rug-gallery-trio,
   .rug-showcase-actions {
     grid-template-columns: 1fr;
+  }
+  .rug-gallery-frame.main-frame {
+    min-height: 340px;
   }
 }

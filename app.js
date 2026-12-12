@@ -26,12 +26,12 @@
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
       priceEur: 10,
-      image: "images/choco-musk.jpg",
+      image: "images/choco-musk.jpg?v=3",
       shortNotes: "Млечен шоколад, бурбонска ванилия, канела и мек бял мускус",
       description:
         "Оригинален концентриран муск парфюм за мазане Al-Rehab Choco Musk в стъклено рол-он шишенце 6 ml със сребриста капачка и оригинална кутийка. Топъл, сладък и много траен аромат на млечен шоколад, ванилия и чист мускус без капка спирт.",
       specs: {
-        format: "6 ml стъклено рол-он шишенце със сребриста капачка + кутийка",
+        format: "6 ml стъклено рол-он шишенце със сребриста капачка + оригинална триъгълна кутийка",
         composition: "100% концентрирано парфюмно масло (Free from Alcohol)",
         scent: "Ванилия, млечен шоколад, бял мускус, топъл кехлибар",
       },
@@ -43,12 +43,12 @@
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
       priceEur: 10,
-      image: "images/musk-al-madinah.jpg",
+      image: "images/musk-al-madinah.jpg?v=3",
       shortNotes: "Чист медински мускус, благородно сандалово дърво и лека свежест",
       description:
         "Класически безалкохолен муск за мазане Al-Rehab Musk Al Madinah в 6 ml стъклено рол-он шишенце със сребриста капачка. Автентичен чист мускус и меко сандалово дърво с дълготраен ефект.",
       specs: {
-        format: "6 ml стъклено рол-он шишенце със сребриста капачка + кутийка",
+        format: "6 ml стъклено рол-он шишенце със сребриста капачка + оригинална триъгълна кутийка",
         composition: "Концентрирано безалкохолно парфюмно масло (0% алкохол)",
         scent: "Медински бял мускус, сандалово дърво, ориенталска чистота",
       },
@@ -60,12 +60,12 @@
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
       priceEur: 10,
-      image: "images/zahrat-hawaii.jpg",
+      image: "images/zahrat-hawaii.jpg?v=3",
       shortNotes: "Тропически кокос, сочен ананас, екзотични цветя и карамел",
       description:
         "Слънчев и екзотичен концентриран рол-он парфюм за мазане Al-Rehab Zahrat Hawaii (6 ml стъклено шишенце със сребриста капачка). Свежо съчетание от кокос, ананас, цитруси и мек сладък мускус без алкохол.",
       specs: {
-        format: "6 ml стъклено рол-он шишенце със сребриста капачка + кутийка",
+        format: "6 ml стъклено рол-он шишенце със сребриста капачка + оригинална триъгълна кутийка",
         composition: "Концентрирано парфюмно масло (0% алкохол)",
         scent: "Кокос, ананас, екзотични цветя и сладък мускус",
       },
@@ -77,12 +77,12 @@
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
       priceEur: 10,
-      image: "images/diala.jpg",
+      image: "images/diala.jpg?v=3",
       shortNotes: "Нежни цветни листенца, пудрена ванилия и копринен розов мускус",
       description:
         "Ефирен и нежен безалкохолен муск парфюм за мазане Al-Rehab Diala в 6 ml стъклено рол-он шишенце със сребриста капачка. Фин букет от бели цветя, мека ванилия и пудрен мускус.",
       specs: {
-        format: "6 ml стъклено рол-он шишенце със сребриста капачка + кутийка",
+        format: "6 ml стъклено рол-он шишенце със сребриста капачка + оригинална триъгълна кутийка",
         composition: "Концентрирано парфюмно масло (0% алкохол)",
         scent: "Бели цветя, пудрена ванилия, плодови нотки и розов мускус",
       },
@@ -94,12 +94,12 @@
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
       priceEur: 10,
-      image: "images/strovolos.jpg",
+      image: "images/strovolos.jpg?v=3",
       shortNotes: "Свежи цитруси, ароматна лавандула, кедрово дърво и чист мускус",
       description:
         "Стилен и свеж безалкохолен рол-он парфюм за мазане Al-Rehab Strovolos (6 ml стъклено шишенце със сребриста капачка). Чист мъжки и унисекс характер със зелени цитрусови акорди, кедър и дълготраен мускус.",
       specs: {
-        format: "6 ml стъклено рол-он шишенце със сребриста капачка + кутийка",
+        format: "6 ml стъклено рол-он шишенце със сребриста капачка + оригинална триъгълна кутийка",
         composition: "Концентрирано парфюмно масло (0% алкохол)",
         scent: "Цитрус, лавандула, кедрово дърво, ветивер и мускус",
       },
@@ -111,12 +111,12 @@
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
       priceEur: 10,
-      image: "images/diwan.jpg",
+      image: "images/diwan.jpg?v=3",
       shortNotes: "Топъл ориенталски мускус, фини подправки, кехлибар и дървесни нотки",
       description:
         "Богат ориенталски муск за мазане Al-Rehab Diwan в 6 ml стъклено рол-он шишенце със сребриста капачка. Топъл, плътен и благороден аромат с нотки на кехлибар, ориенталски подправки и мека мускусна основа.",
       specs: {
-        format: "6 ml стъклено рол-он шишенце със сребриста капачка + кутийка",
+        format: "6 ml стъклено рол-он шишенце със сребриста капачка + оригинална триъгълна кутийка",
         composition: "Концентрирано парфюмно масло (0% алкохол)",
         scent: "Ориенталски мускус, кехлибар, подправки и благородни дървесини",
       },
@@ -128,12 +128,12 @@
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
       priceEur: 10,
-      image: "images/al-rehab-blue.jpg",
+      image: "images/al-rehab-blue.jpg?v=3",
       shortNotes: "Хладна морска свежест, бергамот, амбър и чист мъжки мускус",
       description:
         "Освежаващ концентриран парфюм за мазане Al-Rehab Blue в 6 ml стъклено рол-он шишенце със сребриста капачка. Съчетава прохладни цитрусово-морски нотки с чист мускус за ежедневно носене.",
       specs: {
-        format: "6 ml стъклено рол-он шишенце със сребриста капачка + кутийка",
+        format: "6 ml стъклено рол-он шишенце със сребриста капачка + оригинална триъгълна кутийка",
         composition: "Концентрирано парфюмно масло (0% алкохол)",
         scent: "Бергамот, морски бриз, дървесен амбър и чист мускус",
       },
@@ -144,19 +144,23 @@
       id: "rug-cream-copper-gold",
       type: "rug",
       featuredShowcase: true,
-      name: "Кадифен Килим (Сеждаде) — Кремав със златисти ресни",
-      subtitle: "Меко кадифе с релефен бордюр и златни ресни • ~ 70 × 110 см",
-      badge: "Наличен • Меко Кадифе",
+      name: "Кадифен Килим (Сеждаде) с Противоплъзгаща Основа",
+      subtitle: "Мек микроплюш / кадифе + противоплъзгащ гръб • ~ 70 × 110 см",
+      badge: "Наличен • Противоплъзгащ гръб",
       priceEur: 15,
-      image: "images/rug-real-main.jpg",
-      detailImage: "images/rug-real-detail.jpg",
-      shortNotes: "Нежно кремаво кадифе, медно-кафява двойна арка, релефна флорална рамка и златисто-жълти ресни",
+      image: "images/rug-real-main.jpg?v=3",
+      detailImage: "images/rug-real-detail.jpg?v=3",
+      backingImage: "images/rug-real-backing.jpg?v=3",
+      shortNotes: "Мек кремав микроплюш / кадифе, противоплъзгаща основа с точки, обшит кант и златисти ресни",
       description:
-        "Мек и приятен на допир кадифен килим (сеждаде) в светъл кремаво-шампанско тон. Отличава се с фино изработена двойна медно-кафява арка (михраб), богат триъгълен орнамент в основата, широк релефен бордюр, обшити кантове и гъсти златисто-жълти ресни в двата края.",
+        "Мек и комфортен килим (сеждаде) в светъл кремав цвят с медно-кафява двойна арка (михраб) и релефен бордюр. Лицевата част е от нежен късокосместо микроплюш / кадифе, а долната страна е със специална тъмна противоплъзгаща основа със силиконови точки, която не позволява хлъзгане върху плочки, паркет и ламинат. Завършен със здрав сив овърлог кант и пришити златисто-жълти ресни.",
       specs: {
-        format: "Стандартен размер ~ 70 × 110 см (лесен за сгъване и пренасяне)",
-        composition: "Меко кадифе с обшити ръбове и здрави златисти ресни",
-        scent: "Цвят: Светло кремаво с медно-кафява орнаментика и златни ресни",
+        topMaterial: "100% мек микроплюш / полиестерно кадифе (нежно на допир, лесно за почистване)",
+        backingMaterial: "Противоплъзгащ текстилен гръб със силиконови точки против пързаляне",
+        edges: "Здрав сив овърлог шев по ръбовете + гъсти златисто-жълти ресни",
+        format: "Стандартен размер ~ 70 × 110 см",
+        composition: "Мек микроплюш отгоре + противоплъзгаща основа със силиконови точки отдолу",
+        scent: "Светло кремаво с медно-кафява орнаментика, сив овърлог кант и златни ресни",
       },
     },
   ];
@@ -304,14 +308,20 @@
   function buildFeaturedRugShowcaseHtml(rug) {
     return `
       <article class="featured-rug-showcase" data-product-card="${escapeHtml(rug.id)}">
-        <div class="rug-gallery-pair">
-          <div class="rug-gallery-frame" data-action="quickview" data-id="${escapeHtml(rug.id)}">
+        <div class="rug-gallery-trio">
+          <div class="rug-gallery-frame main-frame" data-action="quickview" data-id="${escapeHtml(rug.id)}" data-img="${escapeHtml(rug.image)}">
             <img src="${escapeHtml(rug.image)}" alt="${escapeHtml(rug.name)} — цял вид" decoding="async" />
-            <span class="rug-angle-caption">Цял вид в студио</span>
+            <span class="rug-angle-caption">1. Цял вид в студио</span>
           </div>
-          <div class="rug-gallery-frame" data-action="quickview" data-id="${escapeHtml(rug.id)}">
-            <img src="${escapeHtml(rug.detailImage || rug.image)}" alt="${escapeHtml(rug.name)} — детайл на кадифето и ресните" decoding="async" />
-            <span class="rug-angle-caption">Детайл на кадифето &amp; ресните</span>
+          <div class="rug-gallery-stack">
+            <div class="rug-gallery-frame" data-action="quickview" data-id="${escapeHtml(rug.id)}" data-img="${escapeHtml(rug.detailImage || rug.image)}">
+              <img src="${escapeHtml(rug.detailImage || rug.image)}" alt="${escapeHtml(rug.name)} — детайл на кадифето и ресните" decoding="async" />
+              <span class="rug-angle-caption">2. Мек микроплюш &amp; ресни</span>
+            </div>
+            <div class="rug-gallery-frame" data-action="quickview" data-id="${escapeHtml(rug.id)}" data-img="${escapeHtml(rug.backingImage || rug.image)}">
+              <img src="${escapeHtml(rug.backingImage || rug.image)}" alt="${escapeHtml(rug.name)} — противоплъзгащ гръб със силиконови точки" decoding="async" />
+              <span class="rug-angle-caption">3. Противоплъзгащ гръб</span>
+            </div>
           </div>
         </div>
 
@@ -322,16 +332,20 @@
 
           <div class="specs-box" style="margin:0 0 16px;">
             <div class="spec-row">
+              <span class="spec-label">Лицев плат</span>
+              <span>${escapeHtml(rug.specs?.topMaterial || "Мек микроплюш / кадифе")}</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-label">Долен гръб</span>
+              <span>${escapeHtml(rug.specs?.backingMaterial || "Противоплъзгаща основа със силиконови точки")}</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-label">Кант &amp; ресни</span>
+              <span>${escapeHtml(rug.specs?.edges || "Обшит овърлог кант + златисти ресни")}</span>
+            </div>
+            <div class="spec-row">
               <span class="spec-label">Размер</span>
               <span>${escapeHtml(rug.specs?.format || "~ 70 × 110 см")}</span>
-            </div>
-            <div class="spec-row">
-              <span class="spec-label">Изработка</span>
-              <span>${escapeHtml(rug.specs?.composition || "Меко кадифе със златисти ресни")}</span>
-            </div>
-            <div class="spec-row">
-              <span class="spec-label">Детайли</span>
-              <span>${escapeHtml(rug.specs?.scent || rug.shortNotes)}</span>
             </div>
           </div>
 
@@ -571,24 +585,65 @@
     document.body.style.overflow = "";
   }
 
-  function openQuickView(productId) {
+  function openQuickView(productId, initialImg) {
     const product = getAllProducts().find((p) => p.id === productId);
     if (!product) return;
-    let activeImg = product.image;
+    let activeImg = initialImg || product.image;
 
     function renderQv() {
       const switcherHtml = product.detailImage
         ? `
-          <div style="display:flex;gap:8px;margin-bottom:14px;">
-            <button type="button" class="cat-tab ${activeImg === product.image ? "is-active" : ""}" id="qv-img-1" style="padding:6px 12px;font-size:12px;">
-              Цял изглед
+          <div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px;">
+            <button type="button" class="cat-tab ${activeImg === product.image ? "is-active" : ""}" id="qv-img-1" style="padding:6px 11px;font-size:12px;">
+              1. Цял изглед
             </button>
-            <button type="button" class="cat-tab ${activeImg === product.detailImage ? "is-active" : ""}" id="qv-img-2" style="padding:6px 12px;font-size:12px;">
-              Детайл кадифе &amp; ресни
+            <button type="button" class="cat-tab ${activeImg === product.detailImage ? "is-active" : ""}" id="qv-img-2" style="padding:6px 11px;font-size:12px;">
+              2. Микроплюш &amp; ресни
             </button>
+            ${
+              product.backingImage
+                ? `<button type="button" class="cat-tab ${activeImg === product.backingImage ? "is-active" : ""}" id="qv-img-3" style="padding:6px 11px;font-size:12px;">
+                    3. Противоплъзгащ гръб
+                   </button>`
+                : ""
+            }
           </div>
         `
         : "";
+
+      const specsRowsHtml = product.specs?.topMaterial
+        ? `
+          <div class="spec-row">
+            <span class="spec-label">Лицев плат</span>
+            <span>${escapeHtml(product.specs.topMaterial)}</span>
+          </div>
+          <div class="spec-row">
+            <span class="spec-label">Долен гръб</span>
+            <span>${escapeHtml(product.specs.backingMaterial)}</span>
+          </div>
+          <div class="spec-row">
+            <span class="spec-label">Кант &amp; ресни</span>
+            <span>${escapeHtml(product.specs.edges)}</span>
+          </div>
+          <div class="spec-row">
+            <span class="spec-label">Размер</span>
+            <span>${escapeHtml(product.specs.format)}</span>
+          </div>
+        `
+        : `
+          <div class="spec-row">
+            <span class="spec-label">Опаковка</span>
+            <span>${escapeHtml(product.specs?.format || product.subtitle)}</span>
+          </div>
+          <div class="spec-row">
+            <span class="spec-label">Състав</span>
+            <span>${escapeHtml(product.specs?.composition || "Високо качество")}</span>
+          </div>
+          <div class="spec-row">
+            <span class="spec-label">Аромат</span>
+            <span>${escapeHtml(product.specs?.scent || product.shortNotes)}</span>
+          </div>
+        `;
 
       openCenterModal(`
         <button type="button" class="close-btn modal-close-floating" data-close-modal="1" aria-label="Затвори">✕</button>
@@ -598,7 +653,7 @@
           </div>
           <div class="quickview-content">
             <span class="eyebrow-label" style="margin-bottom:6px;">${escapeHtml(product.subtitle)}</span>
-            <h2 id="modal-aria-title" style="font-family:var(--font-serif);font-size:30px;font-weight:600;margin:0 0 10px;line-height:1.14;">
+            <h2 id="modal-aria-title" style="font-family:var(--font-serif);font-size:29px;font-weight:600;margin:0 0 10px;line-height:1.14;">
               ${escapeHtml(product.name)}
             </h2>
             <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px;">
@@ -616,18 +671,7 @@
             </p>
 
             <div class="specs-box">
-              <div class="spec-row">
-                <span class="spec-label">Описание</span>
-                <span>${escapeHtml(product.specs?.format || product.subtitle)}</span>
-              </div>
-              <div class="spec-row">
-                <span class="spec-label">Състав</span>
-                <span>${escapeHtml(product.specs?.composition || "Високо качество")}</span>
-              </div>
-              <div class="spec-row">
-                <span class="spec-label">Детайли</span>
-                <span>${escapeHtml(product.specs?.scent || product.shortNotes)}</span>
-              </div>
+              ${specsRowsHtml}
             </div>
 
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
@@ -644,6 +688,10 @@
       });
       document.getElementById("qv-img-2")?.addEventListener("click", () => {
         activeImg = product.detailImage;
+        renderQv();
+      });
+      document.getElementById("qv-img-3")?.addEventListener("click", () => {
+        activeImg = product.backingImage;
         renderQv();
       });
 
@@ -825,14 +873,14 @@
             <div>
               <label class="field-label" for="adm-preset-img">Или избери студийна снимка</label>
               <select id="adm-preset-img" class="form-select">
-                <option value="images/choco-musk.jpg">Al-Rehab Choco Musk</option>
-                <option value="images/musk-al-madinah.jpg">Al-Rehab Musk Al Madinah</option>
-                <option value="images/zahrat-hawaii.jpg">Al-Rehab Zahrat Hawaii</option>
-                <option value="images/diala.jpg">Al-Rehab Diala</option>
-                <option value="images/strovolos.jpg">Al-Rehab Strovolos</option>
-                <option value="images/diwan.jpg">Al-Rehab Diwan</option>
-                <option value="images/al-rehab-blue.jpg">Al-Rehab Blue</option>
-                <option value="images/rug-real-main.jpg">Кремав кадифен килим със златни ресни</option>
+                <option value="images/choco-musk.jpg?v=3">Al-Rehab Choco Musk</option>
+                <option value="images/musk-al-madinah.jpg?v=3">Al-Rehab Musk Al Madinah</option>
+                <option value="images/zahrat-hawaii.jpg?v=3">Al-Rehab Zahrat Hawaii</option>
+                <option value="images/diala.jpg?v=3">Al-Rehab Diala</option>
+                <option value="images/strovolos.jpg?v=3">Al-Rehab Strovolos</option>
+                <option value="images/diwan.jpg?v=3">Al-Rehab Diwan</option>
+                <option value="images/al-rehab-blue.jpg?v=3">Al-Rehab Blue</option>
+                <option value="images/rug-real-main.jpg?v=3">Кремав кадифен килим със златни ресни</option>
               </select>
             </div>
           </div>
@@ -955,7 +1003,7 @@
         document.getElementById("cust-name")?.focus();
       }, 200);
     } else if (action === "quickview") {
-      openQuickView(id);
+      openQuickView(id, target.getAttribute("data-img") || undefined);
     }
   }
 
