@@ -1,260 +1,227 @@
 /* ==========================================================================
-   MAISON NUR PARFUMS — Interactive Storefront, Fragrance Consultant & Econt Checkout
+   NUR BOUTIQUE — Муск Парфюми за Мазане (10 €) & Килими (15 €)
+   Първо парфюмите, после килимите • Доставка за сметка на купувача
    ========================================================================== */
 
 (function () {
   "use strict";
 
-  const EUR_RATE = 1.95583;
-  const FREE_SHIPPING_BGN = 100;
-  const SHIPPING_OFFICE_BGN = 5.9;
-  const SHIPPING_ADDRESS_BGN = 7.9;
+  const BGN_PER_EUR = 1.95583;
 
   const STORAGE_KEYS = {
-    CART: "maison_nur_cart_v1",
-    FAVS: "maison_nur_favs_v1",
-    ORDERS: "maison_nur_orders_v1",
-    CUSTOM_PRODUCTS: "maison_nur_custom_products_v1",
-    PROMO: "maison_nur_promo_v1",
+    CART: "nur_boutique_cart_v2",
+    FAVS: "nur_boutique_favs_v2",
+    ORDERS: "nur_boutique_orders_v2",
+    CUSTOM_PRODUCTS: "nur_boutique_custom_products_v2",
   };
 
   /** @type {Array<Object>} */
   const DEFAULT_PRODUCTS = [
+    // ==================== 1. МУСК ПАРФЮМИ ЗА МАЗАНЕ (10.00 €) ====================
     {
-      id: "imperial-oud-extrait",
-      name: "Imperial Oud & Saffron",
-      concentration: "Extrait de Parfum • 38%",
-      categories: ["edp", "men", "unisex"],
-      genderLabel: "Унисекс / Мъжки",
-      family: "oud",
-      occasions: ["evening", "gift"],
-      alcoholFree: false,
-      bestseller: true,
-      longevityHrs: 24,
-      longevityPct: 98,
-      sillagePct: 95,
-      image: "images/imperial-oud.jpg",
-      shortNotes: "Камбоджански Уд, Шафран, Тъмна Роза, Кожа & Амбър",
+      id: "al-rehab-choco-musk",
+      type: "perfume",
+      name: "Al-Rehab Choco Musk (Шоко Муск)",
+      subtitle: "6 ml рол-он за мазане • 0% Алкохол",
+      badge: "0% Алкохол • Рол-он",
+      priceEur: 10,
+      image: "images/choco-musk.jpg",
+      shortNotes: "Млечен шоколад, бурбонска ванилия, канела и мек бял мускус",
       description:
-        "Величествен ориенталски екстракт с 38% парфюмна концентрация. Отваря се с топъл ирански шафран и кардамон, преминава през кадифена дамаска роза и завършва с дълбок, опушен агаров уд и златен амбър.",
-      pyramid: {
-        top: "Ирански шафран, Черен кардамон, Розов пипер",
-        heart: "Дамаска роза, Пачули, Тамян от Оман",
-        base: "Отлежал камбоджански уд, Сух амбър, Мароканска кожа",
+        "Оригинален концентриран муск парфюм за мазане Al-Rehab Choco Musk (6 ml e 0.2 Fl.Oz). Нанася се директно с рол-он топче върху китките и шията. Топъл, сладък и изключително траен аромат на млечен шоколад, ванилия и чист мускус без капка спирт.",
+      specs: {
+        format: "6 ml рол-он флакон със златиста капачка (за мазане)",
+        composition: "100% концентрирано парфюмно масло (0% алкохол)",
+        scent: "Ванилия, млечен шоколад, бял мускус, топъл кехлибар",
+        brand: "Crown Perfumes • Al-Rehab",
       },
-      variants: [
-        { label: "5 ml Тестер", ml: 5, priceBgn: 16, oldPriceBgn: null },
-        { label: "50 ml", ml: 50, priceBgn: 89, oldPriceBgn: 109 },
-        { label: "100 ml", ml: 100, priceBgn: 139, oldPriceBgn: 169 },
-      ],
-      defaultVariantIdx: 2,
     },
     {
-      id: "white-musk-tahara",
-      name: "White Musk Tahara Royal",
-      concentration: "Чист Атар • 0% Алкохол",
-      categories: ["attar", "women", "unisex"],
-      genderLabel: "Унисекс • 0% Алкохол",
-      family: "musk",
-      occasions: ["daily", "sunnah"],
-      alcoholFree: true,
-      bestseller: true,
-      longevityHrs: 18,
-      longevityPct: 92,
-      sillagePct: 82,
-      image: "images/white-musk-tahara.jpg",
-      shortNotes: "Бял Мускус Тахара, Цвят от Памук, Бял Лотос & Сандал",
+      id: "al-rehab-musk-al-madinah",
+      type: "perfume",
+      name: "Al-Rehab Musk Al Madinah (Муск Ал Медина)",
+      subtitle: "6 ml рол-он за мазане • 0% Алкохол",
+      badge: "0% Алкохол • Рол-он",
+      priceEur: 10,
+      image: "images/musk-al-madinah.jpg",
+      shortNotes: "Чист медински мускус, благородно сандалово дърво и розова свежест",
       description:
-        "Автентичен гъст бял мускус Тахара без нито капка алкохол. Ухание на съвършена чистота след баня, бял памук и копринена свежест. Само една капка върху пулсовите точки остава активна от сутрин до вечер.",
-      pyramid: {
-        top: "Цвят от бял памук, Утринна роса, Алдехидна чистота",
-        heart: "Бял лотос, Пудрен ирис, Жасминов лист",
-        base: "Чист бял мускус Тахара, Млечен сандал, Бял кехлибар",
+        "Класически безалкохолен муск за мазане Al-Rehab Musk Al Madinah (6 ml рол-он). Съчетава автентичен чист мускус, меко сандалово дърво и лека ориенталска свежест — идеален за всеки ден и за Джума.",
+      specs: {
+        format: "6 ml рол-он флакон за мазане",
+        composition: "Концентрирано безалкохолно парфюмно масло (0% алкохол)",
+        scent: "Медински бял мускус, сандалово дърво, нежни ориенталски нотки",
+        brand: "Crown Perfumes • Al-Rehab",
       },
-      variants: [
-        { label: "6 ml Кристал", ml: 6, priceBgn: 24, oldPriceBgn: null },
-        { label: "12 ml Лукс флакон", ml: 12, priceBgn: 39, oldPriceBgn: 49 },
-        { label: "24 ml Семеен", ml: 24, priceBgn: 68, oldPriceBgn: 84 },
-      ],
-      defaultVariantIdx: 1,
     },
     {
-      id: "velvet-rose-amber",
-      name: "Velvet Rose & Damask Amber",
-      concentration: "Extrait de Parfum • 34%",
-      categories: ["edp", "women", "unisex"],
-      genderLabel: "Дамски / Унисекс",
-      family: "rose",
-      occasions: ["evening", "gift"],
-      alcoholFree: false,
-      bestseller: true,
-      longevityHrs: 20,
-      longevityPct: 94,
-      sillagePct: 91,
-      image: "images/velvet-rose-amber.jpg",
-      shortNotes: "Дамаска Роза, Сладък Пралин, Карамфил & Златна Смола",
+      id: "al-rehab-zahrat-hawaii",
+      type: "perfume",
+      name: "Al-Rehab Zahrat Hawaii (Захрат Хавай)",
+      subtitle: "6 ml рол-он за мазане • 0% Алкохол",
+      badge: "0% Алкохол • Рол-он",
+      priceEur: 10,
+      image: "images/zahrat-hawaii.jpg",
+      shortNotes: "Тропически кокос, сочен ананас, екзотични цветя и карамел",
       description:
-        "Богат, чувствен и магнетичен букет от тъмна кадифена роза, обгърната в разтопен кехлибар, карамелизиран пралин и благородни ориенталски смоли.",
-      pyramid: {
-        top: "Сицилиански мандарин, Розов пипер, Малинов нектар",
-        heart: "Абсолю от дамаска роза, Иланг-иланг, Карамфил",
-        base: "Златен кехлибар, Пралин, Бурбонска ванилия, Бензоин",
+        "Слънчев и екзотичен концентриран рол-он парфюм за мазане Al-Rehab Zahrat Hawaii (6 ml). Свежо съчетание от кокос, ананас, цитруси и мек сладък мускус без съдържание на алкохол.",
+      specs: {
+        format: "6 ml рол-он флакон за мазане",
+        composition: "Концентрирано парфюмно масло (0% алкохол)",
+        scent: "Кокос, ананас, екзотични цветя, карамелизирано дърво и мускус",
+        brand: "Crown Perfumes • Al-Rehab",
       },
-      variants: [
-        { label: "5 ml Тестер", ml: 5, priceBgn: 15, oldPriceBgn: null },
-        { label: "50 ml", ml: 50, priceBgn: 84, oldPriceBgn: 99 },
-        { label: "100 ml", ml: 100, priceBgn: 129, oldPriceBgn: 155 },
-      ],
-      defaultVariantIdx: 2,
     },
     {
-      id: "golden-saffron-elixir",
-      name: "Golden Saffron & Bourbon",
-      concentration: "Extrait de Parfum • 35%",
-      categories: ["edp", "unisex", "women", "men"],
-      genderLabel: "Унисекс",
-      family: "vanilla",
-      occasions: ["evening", "daily"],
-      alcoholFree: false,
-      bestseller: false,
-      longevityHrs: 22,
-      longevityPct: 96,
-      sillagePct: 93,
-      image: "images/saffron-elixir.jpg",
-      shortNotes: "Червен Шафран, Мадагаскарска Ванилия, Амброксан & Кедър",
+      id: "al-rehab-diala",
+      type: "perfume",
+      name: "Al-Rehab Diala (Диала)",
+      subtitle: "6 ml рол-он за мазане • 0% Алкохол",
+      badge: "0% Алкохол • Рол-он",
+      priceEur: 10,
+      image: "images/diala.jpg",
+      shortNotes: "Нежни цветни листенца, пудрена ванилия и копринен розов мускус",
       description:
-        "Сияен и хипнотичен еликсир, съчетаващ скъпоценен червен шафран с топла мадагаскарска ванилия и кристален амброксан. Събира комплименти във всяка стая.",
-      pyramid: {
-        top: "Червен шафран, Горчив бадем, Златен бергамот",
-        heart: "Египетски жасмин, Вирджински кедър, Топъл канелен лист",
-        base: "Мадагаскарска ванилия, Сив амбър, Дървесен мускус",
+        "Ефирен и женствен безалкохолен муск парфюм за мазане Al-Rehab Diala (6 ml рол-он). Фин букет от бели цветя, мека ванилия и пудрен мускус, който оставя чисто и нежно ухание часове наред.",
+      specs: {
+        format: "6 ml рол-он флакон за мазане",
+        composition: "Концентрирано парфюмно масло (0% алкохол)",
+        scent: "Бели цветя, пудрена ванилия, плодови нотки и розов мускус",
+        brand: "Crown Perfumes • Al-Rehab",
       },
-      variants: [
-        { label: "5 ml Тестер", ml: 5, priceBgn: 16, oldPriceBgn: null },
-        { label: "50 ml", ml: 50, priceBgn: 88, oldPriceBgn: null },
-        { label: "100 ml", ml: 100, priceBgn: 135, oldPriceBgn: 159 },
-      ],
-      defaultVariantIdx: 2,
     },
     {
-      id: "emerald-bergamot-cedar",
-      name: "Emerald Bergamot & Cedar",
-      concentration: "Eau de Parfum • 28%",
-      categories: ["edp", "men", "unisex"],
-      genderLabel: "Мъжки / Унисекс",
-      family: "fresh",
-      occasions: ["daily"],
-      alcoholFree: false,
-      bestseller: false,
-      longevityHrs: 14,
-      longevityPct: 86,
-      sillagePct: 84,
-      image: "images/emerald-bergamot.jpg",
-      shortNotes: "Калабрийски Бергамот, Нероли, Атласки Кедър & Ветивер",
+      id: "al-rehab-strovolos",
+      type: "perfume",
+      name: "Al-Rehab Strovolos (Струволос)",
+      subtitle: "6 ml рол-он за мазане • 0% Алкохол",
+      badge: "0% Алкохол • Рол-он",
+      priceEur: 10,
+      image: "images/strovolos.jpg",
+      shortNotes: "Свежи цитруси, ароматна лавандула, кедрово дърво и чист мускус",
       description:
-        "Кристално свеж, аристократичен аромат за динамичното ежедневие и офиса. Сочен калабрийски бергамот и зелен чай върху солидна мъжествена основа от атласки кедър и ветивер.",
-      pyramid: {
-        top: "Калабрийски бергамот, Зелен лимон, Средиземноморско нероли",
-        heart: "Сребърен чай, Хвойна, Лавандула и джинджифил",
-        base: "Атласки кедър, Хаитянски ветивер, Амброксан",
+        "Стилен и свеж безалкохолен рол-он парфюм за мазане Al-Rehab Strovolos (6 ml). Отличава се с чист мъжки и унисекс характер — зелени цитрусови акорди, дървесна основа и дълготраен мускус.",
+      specs: {
+        format: "6 ml рол-он флакон за мазане",
+        composition: "Концентрирано парфюмно масло (0% алкохол)",
+        scent: "Цитрус, лавандула, кедрово дърво, ветивер и мускус",
+        brand: "Crown Perfumes • Al-Rehab",
       },
-      variants: [
-        { label: "5 ml Тестер", ml: 5, priceBgn: 14, oldPriceBgn: null },
-        { label: "50 ml", ml: 50, priceBgn: 79, oldPriceBgn: null },
-        { label: "100 ml", ml: 100, priceBgn: 119, oldPriceBgn: 139 },
-      ],
-      defaultVariantIdx: 2,
     },
     {
-      id: "royal-black-musk-attar",
-      name: "Black Musk & Aswad Oud",
-      concentration: "Чист Атар • 0% Алкохол",
-      categories: ["attar", "men", "unisex"],
-      genderLabel: "Мъжки • 0% Алкохол",
-      family: "oud",
-      occasions: ["sunnah", "evening"],
-      alcoholFree: true,
-      bestseller: true,
-      longevityHrs: 24,
-      longevityPct: 99,
-      sillagePct: 90,
-      image: "images/black-musk-attar.jpg",
-      shortNotes: "Черен Кралски Мускус, Агаров Уд, Омански Тамян & Сандал",
+      id: "al-rehab-diwan",
+      type: "perfume",
+      name: "Al-Rehab Diwan (Диван)",
+      subtitle: "6 ml рол-он за мазане • 0% Алкохол",
+      badge: "0% Алкохол • Рол-он",
+      priceEur: 10,
+      image: "images/diwan.jpg",
+      shortNotes: "Топъл ориенталски мускус, фини подправки, кехлибар и дървесни нотки",
       description:
-        "100% безалкохолно концентрирано парфюмно масло по класическа арабска традиция. Дълбок черен мускус, благороден тамян и тъмен уд в обсидианов кристален флакон със златна стъклена пръчица.",
-      pyramid: {
-        top: "Черен пипер, Смола от елеми, Индийско орехче",
-        heart: "Омански тамян Лубан, Пачули, Сухо кедрово дърво",
-        base: "Черен кралски мускус, Индийски уд, Майсорски сандал",
+        "Богат ориенталски муск за мазане Al-Rehab Diwan (6 ml рол-он). Топъл, плътен и благороден аромат с нотки на кехлибар, ориенталски подправки и мека дървесно-мускусна основа без алкохол.",
+      specs: {
+        format: "6 ml рол-он флакон за мазане",
+        composition: "Концентрирано парфюмно масло (0% алкохол)",
+        scent: "Ориенталски мускус, кехлибар, кардамон и благородни дървесини",
+        brand: "Crown Perfumes • Al-Rehab",
       },
-      variants: [
-        { label: "6 ml Кристал", ml: 6, priceBgn: 28, oldPriceBgn: null },
-        { label: "12 ml Обсидиан", ml: 12, priceBgn: 46, oldPriceBgn: 58 },
-        { label: "24 ml Колекционерски", ml: 24, priceBgn: 79, oldPriceBgn: 96 },
-      ],
-      defaultVariantIdx: 1,
     },
     {
-      id: "amber-vanilla-silk",
-      name: "Amber Vanilla & Tonka Silk",
-      concentration: "Extrait de Parfum • 32%",
-      categories: ["edp", "women", "unisex"],
-      genderLabel: "Дамски / Унисекс",
-      family: "vanilla",
-      occasions: ["daily", "evening"],
-      alcoholFree: false,
-      bestseller: false,
-      longevityHrs: 18,
-      longevityPct: 91,
-      sillagePct: 88,
-      image: "images/amber-vanilla-silk.jpg",
-      shortNotes: "Бурбонска Ванилия, Печена Тонка, Бял Мед & Кашмир",
+      id: "al-rehab-blue",
+      type: "perfume",
+      name: "Al-Rehab Blue (Блу Ал-Рехаб)",
+      subtitle: "6 ml рол-он за мазане • 0% Алкохол",
+      badge: "0% Алкохол • Рол-он",
+      priceEur: 10,
+      image: "images/al-rehab-blue.jpg",
+      shortNotes: "Хладна морска свежест, бергамот, амбър и чист мъжки мускус",
       description:
-        "Като топъл копринен шал върху кожата — кремообразна бурбонска ванилия, печени зърна тонка и фин бял мед, балансирани от меко кашмирено дърво без натрапчива сладост.",
-      pyramid: {
-        top: "Цвят от бадем, Крушов нектар, Розов кардамон",
-        heart: "Кремообразна ванилия, Бял мед, Heliotrope",
-        base: "Печена тонка, Кашмирено дърво, Бял мускус",
+        "Освежаващ и модерен концентриран парфюм за мазане Al-Rehab Blue (6 ml рол-он). Комбинира прохладни цитрусово-морски нотки с чист мускус и дървесен финал — отличен за ежедневно носене.",
+      specs: {
+        format: "6 ml рол-он флакон за мазане",
+        composition: "Концентрирано парфюмно масло (0% алкохол)",
+        scent: "Бергамот, морски бриз, дървесен амбър и чист мускус",
+        brand: "Crown Perfumes • Al-Rehab",
       },
-      variants: [
-        { label: "5 ml Тестер", ml: 5, priceBgn: 15, oldPriceBgn: null },
-        { label: "50 ml", ml: 50, priceBgn: 82, oldPriceBgn: null },
-        { label: "100 ml", ml: 100, priceBgn: 124, oldPriceBgn: 145 },
-      ],
-      defaultVariantIdx: 2,
+    },
+
+    // ==================== 2. КИЛИМИ (15.00 €) ====================
+    {
+      id: "rug-emerald-velvet",
+      type: "rug",
+      name: "Изумрудено зелен кадифен килим",
+      subtitle: "Кадифен килим / Сеждаде • 70 × 110 см",
+      badge: "Меко Кадифе",
+      priceEur: 15,
+      image: "images/rug-emerald.jpg",
+      shortNotes: "Плътно изумрудено кадифе със златисто-кремава геометрична рамка и ресни",
+      description:
+        "Мек и плътен кадифен килим (сеждаде) в наситен изумрудено зелен цвят с класическа геометрична арка и здрави кремави ресни. Приятен и мек при допир, лесен за сгъване и поддръжка.",
+      specs: {
+        format: "Стандартен размер ~ 70 × 110 см",
+        composition: "Плътно меко кадифе с тъкана орнаментика и ресни",
+        scent: "Цвят: Изумрудено зелено със златисто-кремав бордюр",
+        brand: "Наличен за изпращане с преглед",
+      },
     },
     {
-      id: "royal-discovery-coffret",
-      name: "Royal Trilogy Подаръчен Комплект",
-      concentration: "Луксозна Кутия • 3 Флакона",
-      categories: ["gift", "unisex", "edp"],
-      genderLabel: "Подаръчен Комплект",
-      family: "oud",
-      occasions: ["gift", "evening"],
-      alcoholFree: false,
-      bestseller: true,
-      longevityHrs: 22,
-      longevityPct: 96,
-      sillagePct: 92,
-      image: "images/royal-gift-coffret.jpg",
-      shortNotes: "Imperial Oud + Golden Saffron + Amber Vanilla в кутия с велур",
+      id: "rug-burgundy-gold",
+      type: "rug",
+      name: "Бордо кадифен килим със златен мотив",
+      subtitle: "Кадифен килим / Сеждаде • 70 × 110 см",
+      badge: "Меко Кадифе",
+      priceEur: 15,
+      image: "images/rug-burgundy.jpg",
+      shortNotes: "Кралско бордо с богата традиционна златисто-кремава плетка и ресни",
       description:
-        "Луксозна черна подаръчна кутия с кремав велур и сатенена панделка, включваща трите емблематични парфюмни екстракта на Maison Nur: Imperial Oud, Golden Saffron и Amber Vanilla Silk.",
-      pyramid: {
-        top: "Флакон 1: Imperial Oud & Saffron (Дървесен & Величествен)",
-        heart: "Флакон 2: Golden Saffron & Bourbon (Празничен & Сияен)",
-        base: "Флакон 3: Amber Vanilla & Tonka Silk (Топъл & Кадифен)",
+        "Традиционен плътен кадифен килим в топъл цвят бордо с детайлна златисто-бежова орнаментика и мека повърхност. Отличен избор както за дома, така и за подарък.",
+      specs: {
+        format: "Стандартен размер ~ 70 × 110 см",
+        composition: "Плътно тъкано кадифе със здрава основа",
+        scent: "Цвят: Тъмно бордо със златисто и кремаво",
+        brand: "Наличен за изпращане с преглед",
       },
-      variants: [
-        { label: "3 × 15 ml Пътнически сет", ml: 45, priceBgn: 98, oldPriceBgn: 120 },
-        { label: "3 × 30 ml Кралски сет", ml: 90, priceBgn: 169, oldPriceBgn: 215 },
-      ],
-      defaultVariantIdx: 1,
+    },
+    {
+      id: "rug-midnight-navy",
+      type: "rug",
+      name: "Тъмносин кадифен килим",
+      subtitle: "Кадифен килим / Сеждаде • 70 × 110 см",
+      badge: "Меко Кадифе",
+      priceEur: 15,
+      image: "images/rug-navy.jpg",
+      shortNotes: "Дълбоко тъмносиньо кадифе с фина сребристо-бежова бродерия и бели ресни",
+      description:
+        "Елегантен тъмносин кадифен килим (сеждаде) с изчистена геометрична арка и мека кадифена текстура. Практичен, устойчив и много приятен на допир.",
+      specs: {
+        format: "Стандартен размер ~ 70 × 110 см",
+        composition: "Меко шенилно кадифе с ресни",
+        scent: "Цвят: Тъмносиньо със светли орнаменти",
+        brand: "Наличен за изпращане с преглед",
+      },
+    },
+    {
+      id: "rug-cream-sandstone",
+      type: "rug",
+      name: "Кремаво-бежов релефен килим",
+      subtitle: "Кадифен килим / Сеждаде • 70 × 110 см",
+      badge: "Меко Кадифе",
+      priceEur: 15,
+      image: "images/rug-cream.jpg",
+      shortNotes: "Светъл кремаво-пясъчен тон с нежен релефен мотив и меки ресни",
+      description:
+        "Изчистен светъл кадифен килим в топъл кремаво-бежов нюанс с релефна тъкана арка и фини ресни. Подходящ за светъл интериор и специален подарък.",
+      specs: {
+        format: "Стандартен размер ~ 70 × 110 см",
+        composition: "Релефно меко кадифе с ресни",
+        scent: "Цвят: Кремаво / Пясъчно бежово",
+        brand: "Наличен за изпращане с преглед",
+      },
     },
   ];
 
   /* ==========================================================================
-     State Management
+     Helpers & State
      ========================================================================== */
 
   function loadJson(key, fallback) {
@@ -270,43 +237,39 @@
     try {
       localStorage.setItem(key, JSON.stringify(val));
     } catch {
-      // ignore storage quota errors
+      // ignore quota errors
     }
   }
 
   const state = {
     customProducts: loadJson(STORAGE_KEYS.CUSTOM_PRODUCTS, []),
-    selectedVariants: {}, // productId -> variantIndex
-    activeCategory: "all",
+    activeCategory: "all", // 'all' | 'perfume' | 'rug'
     favoritesOnly: false,
     searchQuery: "",
-    sortBy: "featured",
     favorites: loadJson(STORAGE_KEYS.FAVS, []),
     cart: loadJson(STORAGE_KEYS.CART, []),
-    promoApplied: loadJson(STORAGE_KEYS.PROMO, false),
-    deliveryMethod: "econt_office", // 'econt_office' | 'courier_address'
+    deliveryMethod: "econt_office",
     orders: loadJson(STORAGE_KEYS.ORDERS, []),
-    quiz: {
-      occasion: "evening",
-      family: "oud",
-      gender: "unisex",
-    },
   };
 
   function getAllProducts() {
-    return [...state.customProducts, ...DEFAULT_PRODUCTS];
+    // Always preserve perfumes first, rugs second
+    const all = [...state.customProducts, ...DEFAULT_PRODUCTS];
+    const perfumes = all.filter((p) => p.type === "perfume");
+    const rugs = all.filter((p) => p.type === "rug");
+    return [...perfumes, ...rugs];
   }
 
-  function toEur(bgn) {
-    return (bgn / EUR_RATE).toFixed(2);
+  function toBgn(eur) {
+    return (eur * BGN_PER_EUR).toFixed(2);
   }
 
-  function formatBgnEur(bgn) {
-    return `${bgn.toFixed(2)} лв. (${toEur(bgn)} €)`;
+  function formatEurMain(eur) {
+    return `${Number(eur).toFixed(2)} €`;
   }
 
-  function formatBgnShort(bgn) {
-    return Number.isInteger(bgn) ? `${bgn} лв.` : `${bgn.toFixed(2)} лв.`;
+  function formatEurAndBgn(eur) {
+    return `${Number(eur).toFixed(2)} € (${toBgn(eur)} лв.)`;
   }
 
   function escapeHtml(str) {
@@ -328,175 +291,123 @@
       el.style.opacity = "0";
       el.style.transition = "opacity 0.25s ease";
       setTimeout(() => el.remove(), 260);
-    }, 2900);
-  }
-
-  function getSelectedVariantIndex(product) {
-    if (typeof state.selectedVariants[product.id] === "number") {
-      return state.selectedVariants[product.id];
-    }
-    return product.defaultVariantIdx || 0;
+    }, 2800);
   }
 
   /* ==========================================================================
-     Catalog Rendering & Filtering
+     Render Ordered Catalog (1. Musk Perfumes -> 2. Rugs)
      ========================================================================== */
 
-  function getFilteredProducts() {
-    const q = state.searchQuery.trim().toLowerCase();
-    let list = getAllProducts().filter((p) => {
-      if (state.favoritesOnly && !state.favorites.includes(p.id)) {
-        return false;
-      }
-      if (state.activeCategory !== "all" && !p.categories.includes(state.activeCategory)) {
-        return false;
-      }
-      if (q) {
-        const hay = `${p.name} ${p.shortNotes} ${p.concentration} ${p.description} ${p.genderLabel}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+  function buildCardHtml(product) {
+    const isFav = state.favorites.includes(product.id);
+    const badgeClass = product.type === "perfume" ? "alcohol-free" : "rug-badge";
 
-    if (state.sortBy === "price-asc") {
-      list.sort((a, b) => {
-        const va = a.variants[getSelectedVariantIndex(a)].priceBgn;
-        const vb = b.variants[getSelectedVariantIndex(b)].priceBgn;
-        return va - vb;
-      });
-    } else if (state.sortBy === "price-desc") {
-      list.sort((a, b) => {
-        const va = a.variants[getSelectedVariantIndex(a)].priceBgn;
-        const vb = b.variants[getSelectedVariantIndex(b)].priceBgn;
-        return vb - va;
-      });
-    } else if (state.sortBy === "longevity") {
-      list.sort((a, b) => (b.longevityHrs || 0) - (a.longevityHrs || 0));
-    }
-    return list;
+    return `
+      <article class="product-card" data-product-card="${escapeHtml(product.id)}">
+        <div class="product-media" data-action="quickview" data-id="${escapeHtml(product.id)}">
+          <div class="product-badges">
+            <span class="product-tag ${badgeClass}">${escapeHtml(product.badge)}</span>
+          </div>
+          <button type="button"
+            class="fav-toggle-btn ${isFav ? "is-fav" : ""}"
+            data-action="toggle-fav"
+            data-id="${escapeHtml(product.id)}"
+            aria-label="Добави в любими">
+            ${isFav ? "♥" : "♡"}
+          </button>
+          <img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" decoding="async" />
+          <button type="button"
+            class="quickview-overlay-btn"
+            data-action="quickview"
+            data-id="${escapeHtml(product.id)}">
+            Виж описание &amp; детайли
+          </button>
+        </div>
+
+        <div class="product-body">
+          <div class="product-meta-top">
+            <span>${escapeHtml(product.subtitle)}</span>
+          </div>
+          <h3 class="product-name" data-action="quickview" data-id="${escapeHtml(product.id)}">
+            ${escapeHtml(product.name)}
+          </h3>
+          <p class="product-notes-line">${escapeHtml(product.shortNotes)}</p>
+
+          <div class="product-footer">
+            <div class="price-block">
+              <span class="price-eur-main">${formatEurMain(product.priceEur)}</span>
+              <span class="price-bgn-sub">${toBgn(product.priceEur)} лв.</span>
+            </div>
+            <div class="shipping-micro-note">+ доставка за сметка на купувача</div>
+
+            <div class="card-actions">
+              <button type="button"
+                class="add-bag-btn"
+                data-action="add-cart"
+                data-id="${escapeHtml(product.id)}">
+                Добави в количката
+              </button>
+              <button type="button"
+                class="quick-econt-btn"
+                data-action="instant-econt"
+                data-id="${escapeHtml(product.id)}"
+                title="Бърза поръчка с Еконт / Спиди">
+                Поръчай
+              </button>
+            </div>
+          </div>
+        </div>
+      </article>
+    `;
   }
 
   function renderCatalog() {
-    const grid = document.getElementById("products-grid");
-    if (!grid) return;
+    const perfumesBlock = document.getElementById("perfumes-section");
+    const rugsBlock = document.getElementById("rugs-section");
+    const perfumesGrid = document.getElementById("perfumes-grid");
+    const rugsGrid = document.getElementById("rugs-grid");
+    const emptyBox = document.getElementById("empty-search-box");
+    if (!perfumesBlock || !rugsBlock || !perfumesGrid || !rugsGrid || !emptyBox) return;
 
-    const list = getFilteredProducts();
-    if (list.length === 0) {
-      grid.innerHTML = `
-        <div style="grid-column: 1 / -1; text-align: center; padding: 48px 20px; background: var(--bg-paper); border: 1px solid var(--line-subtle); border-radius: var(--radius-md);">
-          <p style="font-family: var(--font-serif); font-size: 24px; margin: 0 0 8px;">Няма намерени аромати по този филтър</p>
-          <p style="color: var(--ink-secondary); margin: 0 0 18px;">Опитайте с друга дума или покажете цялата колекция.</p>
-          <button type="button" class="btn-primary" id="reset-filters-btn">Покажи всички парфюми</button>
-        </div>
-      `;
-      const resetBtn = document.getElementById("reset-filters-btn");
-      if (resetBtn) {
-        resetBtn.addEventListener("click", () => {
-          state.activeCategory = "all";
-          state.favoritesOnly = false;
-          state.searchQuery = "";
-          document.getElementById("catalog-search-input").value = "";
-          syncCategoryTabs();
-          renderCatalog();
-        });
+    const q = state.searchQuery.trim().toLowerCase();
+    const matchesFilter = (p) => {
+      if (state.favoritesOnly && !state.favorites.includes(p.id)) return false;
+      if (state.activeCategory !== "all" && p.type !== state.activeCategory) return false;
+      if (q) {
+        const hay = `${p.name} ${p.subtitle} ${p.shortNotes} ${p.description}`.toLowerCase();
+        if (!hay.includes(q)) return false;
       }
+      return true;
+    };
+
+    const all = getAllProducts();
+    const perfumes = all.filter((p) => p.type === "perfume" && matchesFilter(p));
+    const rugs = all.filter((p) => p.type === "rug" && matchesFilter(p));
+
+    if (perfumes.length === 0 && rugs.length === 0) {
+      perfumesBlock.style.display = "none";
+      rugsBlock.style.display = "none";
+      emptyBox.style.display = "block";
       return;
     }
 
-    grid.innerHTML = list
-      .map((product) => {
-        const vIdx = getSelectedVariantIndex(product);
-        const variant = product.variants[vIdx] || product.variants[0];
-        const isFav = state.favorites.includes(product.id);
+    emptyBox.style.display = "none";
 
-        const badgesHtml = [
-          product.alcoholFree ? `<span class="product-tag alcohol-free">0% Алкохол</span>` : "",
-          product.bestseller ? `<span class="product-tag bestseller">Бестселър</span>` : "",
-        ]
-          .filter(Boolean)
-          .join("");
+    if (perfumes.length > 0) {
+      perfumesBlock.style.display = "block";
+      perfumesGrid.innerHTML = perfumes.map(buildCardHtml).join("");
+    } else {
+      perfumesBlock.style.display = "none";
+      perfumesGrid.innerHTML = "";
+    }
 
-        const sizePillsHtml = product.variants
-          .map(
-            (v, idx) => `
-            <button type="button"
-              class="size-pill ${idx === vIdx ? "is-selected" : ""}"
-              data-action="select-variant"
-              data-id="${escapeHtml(product.id)}"
-              data-vidx="${idx}">
-              ${escapeHtml(v.label)}
-            </button>`
-          )
-          .join("");
-
-        const oldPriceHtml = variant.oldPriceBgn
-          ? `<span class="price-old">${formatBgnShort(variant.oldPriceBgn)}</span>`
-          : "";
-
-        return `
-          <article class="product-card" data-product-card="${escapeHtml(product.id)}">
-            <div class="product-media" data-action="quickview" data-id="${escapeHtml(product.id)}">
-              <div class="product-badges">${badgesHtml}</div>
-              <button type="button"
-                class="fav-toggle-btn ${isFav ? "is-fav" : ""}"
-                data-action="toggle-fav"
-                data-id="${escapeHtml(product.id)}"
-                aria-label="Добави в любими">
-                ${isFav ? "♥" : "♡"}
-              </button>
-              <img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" decoding="async" />
-              <button type="button"
-                class="quickview-overlay-btn"
-                data-action="quickview"
-                data-id="${escapeHtml(product.id)}">
-                Пирамида на нотките &amp; Детайли
-              </button>
-            </div>
-
-            <div class="product-body">
-              <div class="product-meta-top">
-                <span>${escapeHtml(product.concentration)}</span>
-                <span>${product.longevityHrs}ч+</span>
-              </div>
-              <h3 class="product-name" data-action="quickview" data-id="${escapeHtml(product.id)}">
-                ${escapeHtml(product.name)}
-              </h3>
-              <p class="product-notes-line">${escapeHtml(product.shortNotes)}</p>
-
-              <div class="size-pills" aria-label="Избор на разфасовка">
-                ${sizePillsHtml}
-              </div>
-
-              <div class="product-footer">
-                <div class="price-block">
-                  <div>
-                    <span class="price-bgn">${formatBgnShort(variant.priceBgn)}</span>
-                    ${oldPriceHtml}
-                  </div>
-                  <span class="price-eur">${toEur(variant.priceBgn)} €</span>
-                </div>
-
-                <div class="card-actions">
-                  <button type="button"
-                    class="add-bag-btn"
-                    data-action="add-cart"
-                    data-id="${escapeHtml(product.id)}">
-                    Добави в количката
-                  </button>
-                  <button type="button"
-                    class="quick-econt-btn"
-                    data-action="instant-econt"
-                    data-id="${escapeHtml(product.id)}"
-                    title="Директна поръчка с Еконт">
-                    Еконт 1-клик
-                  </button>
-                </div>
-              </div>
-            </div>
-          </article>
-        `;
-      })
-      .join("");
+    if (rugs.length > 0) {
+      rugsBlock.style.display = "block";
+      rugsGrid.innerHTML = rugs.map(buildCardHtml).join("");
+    } else {
+      rugsBlock.style.display = "none";
+      rugsGrid.innerHTML = "";
+    }
   }
 
   function syncCategoryTabs() {
@@ -513,88 +424,34 @@
   }
 
   /* ==========================================================================
-     Fragrance Consultant (Interactive 3-Step Match)
+     Shopping Cart & Buyer-Paid Delivery Checkout
      ========================================================================== */
 
-  function renderQuizRecommendation() {
-    const box = document.getElementById("quiz-result-box");
-    if (!box) return;
-
-    const products = getAllProducts();
-    let bestProduct = products[0];
-    let bestScore = -1;
-
-    products.forEach((p) => {
-      let score = 0;
-      if (p.family === state.quiz.family) score += 5;
-      if ((p.occasions || []).includes(state.quiz.occasion)) score += 4;
-      if (state.quiz.occasion === "sunnah" && p.alcoholFree) score += 6;
-      if (state.quiz.occasion === "gift" && p.categories.includes("gift")) score += 6;
-      if (p.categories.includes(state.quiz.gender)) score += 3;
-      if (score > bestScore) {
-        bestScore = score;
-        bestProduct = p;
-      }
-    });
-
-    const vIdx = getSelectedVariantIndex(bestProduct);
-    const variant = bestProduct.variants[vIdx] || bestProduct.variants[0];
-    const matchPct = Math.min(99, 88 + Math.max(0, bestScore));
-
-    box.innerHTML = `
-      <img src="${escapeHtml(bestProduct.image)}" alt="${escapeHtml(bestProduct.name)}" class="quiz-result-img" />
-      <div>
-        <div class="quiz-match-label">${matchPct}% СЪВПАДЕНИЕ ЗА ВАС • ${escapeHtml(variant.label)}</div>
-        <h3 class="quiz-result-name">${escapeHtml(bestProduct.name)}</h3>
-        <p class="quiz-result-notes">${escapeHtml(bestProduct.shortNotes)} — <strong>${formatBgnShort(variant.priceBgn)} (${toEur(variant.priceBgn)} €)</strong></p>
-      </div>
-      <button type="button" class="btn-brass" id="quiz-add-recommended-btn" data-id="${escapeHtml(bestProduct.id)}">
-        Поръчай / В количката
-      </button>
-    `;
-
-    const addBtn = document.getElementById("quiz-add-recommended-btn");
-    if (addBtn) {
-      addBtn.addEventListener("click", () => {
-        addToCart(bestProduct.id, getSelectedVariantIndex(bestProduct), 1);
-        openCartDrawer();
-      });
-    }
-  }
-
-  /* ==========================================================================
-     Shopping Cart & Econt Calculation
-     ========================================================================== */
-
-  function addToCart(productId, variantIdx, qty) {
+  function addToCart(productId, qty) {
     const product = getAllProducts().find((p) => p.id === productId);
     if (!product) return;
-    const vIdx = typeof variantIdx === "number" ? variantIdx : getSelectedVariantIndex(product);
-    const variant = product.variants[vIdx] || product.variants[0];
-    const key = `${product.id}::${variant.label}`;
 
-    const existing = state.cart.find((item) => item.key === key);
+    const existing = state.cart.find((item) => item.productId === product.id);
     if (existing) {
       existing.qty += qty;
     } else {
       state.cart.push({
-        key,
         productId: product.id,
         name: product.name,
+        subtitle: product.subtitle,
         image: product.image,
-        variantLabel: variant.label,
-        priceBgn: variant.priceBgn,
+        priceEur: product.priceEur,
         qty,
       });
     }
 
     saveJson(STORAGE_KEYS.CART, state.cart);
     renderCart();
-    showToast(`Добавено: ${product.name} (${variant.label})`);
+    showToast(`Добавено в количката: ${product.name}`);
   }
 
-  function updateCartQty(key, delta) {
-    const idx = state.cart.findIndex((i) => i.key === key);
+  function updateCartQty(productId, delta) {
+    const idx = state.cart.findIndex((i) => i.productId === productId);
     if (idx === -1) return;
     state.cart[idx].qty += delta;
     if (state.cart[idx].qty <= 0) {
@@ -604,32 +461,16 @@
     renderCart();
   }
 
-  function removeCartItem(key) {
-    state.cart = state.cart.filter((i) => i.key !== key);
+  function removeCartItem(productId) {
+    state.cart = state.cart.filter((i) => i.productId !== productId);
     saveJson(STORAGE_KEYS.CART, state.cart);
     renderCart();
   }
 
   function computeCartTotals() {
-    const subtotalBgn = state.cart.reduce((sum, item) => sum + item.priceBgn * item.qty, 0);
-    const discountBgn = state.promoApplied ? +(subtotalBgn * 0.1).toFixed(2) : 0;
-    const afterDiscountBgn = Math.max(0, subtotalBgn - discountBgn);
-    const isFreeShipping = afterDiscountBgn >= FREE_SHIPPING_BGN || subtotalBgn === 0;
-    const baseShipping =
-      state.deliveryMethod === "econt_office" ? SHIPPING_OFFICE_BGN : SHIPPING_ADDRESS_BGN;
-    const shippingBgn = isFreeShipping ? 0 : baseShipping;
-    const grandTotalBgn = +(afterDiscountBgn + shippingBgn).toFixed(2);
+    const subtotalEur = state.cart.reduce((sum, item) => sum + item.priceEur * item.qty, 0);
     const totalCount = state.cart.reduce((sum, item) => sum + item.qty, 0);
-
-    return {
-      subtotalBgn,
-      discountBgn,
-      afterDiscountBgn,
-      isFreeShipping,
-      shippingBgn,
-      grandTotalBgn,
-      totalCount,
-    };
+    return { subtotalEur, totalCount };
   }
 
   function renderCart() {
@@ -638,53 +479,29 @@
     const badge = document.getElementById("cart-count-badge");
     if (badge) badge.textContent = String(totals.totalCount);
 
-    // Free shipping bar
-    const barText = document.getElementById("shipping-bar-text");
-    const barFill = document.getElementById("shipping-progress-fill");
-    if (barText && barFill) {
-      if (totals.subtotalBgn === 0) {
-        barText.textContent = `Безплатна доставка с Еконт при поръчка над ${FREE_SHIPPING_BGN} лв. (${toEur(FREE_SHIPPING_BGN)} €)`;
-        barFill.style.width = "0%";
-        barFill.classList.remove("is-free");
-      } else if (totals.afterDiscountBgn >= FREE_SHIPPING_BGN) {
-        barText.innerHTML = `<strong>Поздравления!</strong> Печелите БЕЗПЛАТНА доставка с Еконт + подарък мостра 2 ml.`;
-        barFill.style.width = "100%";
-        barFill.classList.add("is-free");
-      } else {
-        const rem = (FREE_SHIPPING_BGN - totals.afterDiscountBgn).toFixed(2);
-        const pct = Math.min(96, Math.round((totals.afterDiscountBgn / FREE_SHIPPING_BGN) * 100));
-        barText.innerHTML = `Остават още <strong>${rem} лв. (${toEur(Number(rem))} €)</strong> до безплатна доставка с Еконт.`;
-        barFill.style.width = `${pct}%`;
-        barFill.classList.remove("is-free");
-      }
-    }
-
     const container = document.getElementById("cart-items-container");
-    const extrasBox = document.getElementById("cart-extras-and-checkout");
+    const checkoutWrap = document.getElementById("cart-checkout-wrap");
     const footerBox = document.getElementById("cart-drawer-footer");
-    if (!container || !extrasBox || !footerBox) return;
+    if (!container || !checkoutWrap || !footerBox) return;
 
     if (state.cart.length === 0) {
       container.innerHTML = `
         <div class="cart-empty">
           <p style="font-family:var(--font-serif);font-size:24px;color:var(--ink-primary);margin:0 0 8px;">Количката Ви е празна</p>
-          <p style="font-size:13.5px;margin:0 0 20px;">Изберете аромат от колекцията — всяка пратка пътува с Еконт с Преглед и Тест.</p>
-          <button type="button" class="btn-primary" id="empty-cart-browse-btn">Разгледай парфюмите</button>
+          <p style="font-size:13.5px;margin:0 0 20px;">Изберете муск парфюм за мазане (10 €) или килим (15 €) от каталога.</p>
+          <button type="button" class="btn-primary" id="empty-cart-browse-btn">Към продуктите</button>
         </div>
       `;
-      extrasBox.style.display = "none";
+      checkoutWrap.style.display = "none";
       footerBox.style.display = "none";
-      const browseBtn = document.getElementById("empty-cart-browse-btn");
-      if (browseBtn) {
-        browseBtn.addEventListener("click", () => {
-          closeAllOverlays();
-          document.getElementById("catalog-section")?.scrollIntoView({ behavior: "smooth" });
-        });
-      }
+      document.getElementById("empty-cart-browse-btn")?.addEventListener("click", () => {
+        closeAllOverlays();
+        document.getElementById("perfumes-section")?.scrollIntoView({ behavior: "smooth" });
+      });
       return;
     }
 
-    extrasBox.style.display = "block";
+    checkoutWrap.style.display = "block";
     footerBox.style.display = "block";
 
     container.innerHTML = `
@@ -696,17 +513,17 @@
             <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" />
             <div>
               <h3 class="cart-item-title">${escapeHtml(item.name)}</h3>
-              <p class="cart-item-variant">Разфасовка: ${escapeHtml(item.variantLabel)}</p>
+              <p class="cart-item-variant">${escapeHtml(item.subtitle)}</p>
               <div class="qty-controls">
-                <button type="button" class="qty-btn" data-cart-dec="${escapeHtml(item.key)}" aria-label="Намали количеството">−</button>
+                <button type="button" class="qty-btn" data-cart-dec="${escapeHtml(item.productId)}" aria-label="Намали">−</button>
                 <span class="qty-val">${item.qty}</span>
-                <button type="button" class="qty-btn" data-cart-inc="${escapeHtml(item.key)}" aria-label="Увеличи количеството">+</button>
+                <button type="button" class="qty-btn" data-cart-inc="${escapeHtml(item.productId)}" aria-label="Увеличи">+</button>
               </div>
             </div>
             <div class="cart-item-right">
-              <strong>${(item.priceBgn * item.qty).toFixed(2)} лв.</strong>
-              <span style="font-size:11.5px;color:var(--ink-muted);">${toEur(item.priceBgn * item.qty)} €</span>
-              <button type="button" class="remove-item-btn" data-cart-rem="${escapeHtml(item.key)}">Премахни</button>
+              <strong>${formatEurMain(item.priceEur * item.qty)}</strong>
+              <span style="font-size:11.5px;color:var(--ink-muted);">${toBgn(item.priceEur * item.qty)} лв.</span>
+              <button type="button" class="remove-item-btn" data-cart-rem="${escapeHtml(item.productId)}">Премахни</button>
             </div>
           </div>
         `
@@ -715,38 +532,12 @@
       </div>
     `;
 
-    // Delivery method labels
-    const officePriceLbl = document.getElementById("deliv-office-price-lbl");
-    const addrPriceLbl = document.getElementById("deliv-address-price-lbl");
-    if (officePriceLbl) {
-      officePriceLbl.textContent = totals.isFreeShipping
-        ? "0.00 лв. (БЕЗПЛАТНА)"
-        : "5.90 лв. (3.02 €) • 24 ч.";
-    }
-    if (addrPriceLbl) {
-      addrPriceLbl.textContent = totals.isFreeShipping
-        ? "0.00 лв. (БЕЗПЛАТНА)"
-        : "7.90 лв. (4.04 €) • 24 ч.";
-    }
-
-    document.getElementById("subtotal-display").textContent = formatBgnEur(totals.subtotalBgn);
-
-    const discRow = document.getElementById("discount-row");
-    const discDisp = document.getElementById("discount-display");
-    if (discRow && discDisp) {
-      discRow.style.display = state.promoApplied ? "flex" : "none";
-      discDisp.textContent = `-${formatBgnEur(totals.discountBgn)}`;
-    }
-
-    document.getElementById("shipping-display").textContent = totals.isFreeShipping
-      ? "БЕЗПЛАТНА (0.00 лв.)"
-      : formatBgnEur(totals.shippingBgn);
-
-    document.getElementById("grand-total-display").textContent = formatBgnEur(totals.grandTotalBgn);
+    document.getElementById("subtotal-display").textContent = formatEurAndBgn(totals.subtotalEur);
+    document.getElementById("grand-total-display").textContent = `${formatEurAndBgn(totals.subtotalEur)} + доставка`;
   }
 
   /* ==========================================================================
-     Overlays, Quick View Modal, Order Receipt & Admin Modal
+     Modals (Quick View, Order Confirmation & Admin Manager with Photo Upload)
      ========================================================================== */
 
   function openCartDrawer() {
@@ -782,120 +573,85 @@
   function openQuickView(productId) {
     const product = getAllProducts().find((p) => p.id === productId);
     if (!product) return;
-    let vIdx = getSelectedVariantIndex(product);
 
-    function renderModalContent() {
-      const variant = product.variants[vIdx] || product.variants[0];
-      openCenterModal(`
-        <button type="button" class="close-btn modal-close-floating" data-close-modal="1" aria-label="Затвори">✕</button>
-        <div class="quickview-grid">
-          <div class="quickview-image">
-            <img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" />
+    openCenterModal(`
+      <button type="button" class="close-btn modal-close-floating" data-close-modal="1" aria-label="Затвори">✕</button>
+      <div class="quickview-grid">
+        <div class="quickview-image">
+          <img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" />
+        </div>
+        <div class="quickview-content">
+          <span class="eyebrow-label" style="margin-bottom:6px;">${escapeHtml(product.subtitle)}</span>
+          <h2 id="modal-aria-title" style="font-family:var(--font-serif);font-size:30px;font-weight:600;margin:0 0 10px;line-height:1.14;">
+            ${escapeHtml(product.name)}
+          </h2>
+          <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px;">
+            <span style="font-size:25px;font-weight:800;">${formatEurMain(product.priceEur)}</span>
+            <span style="font-size:14px;color:var(--ink-muted);font-weight:600;">(${toBgn(product.priceEur)} лв.)</span>
           </div>
-          <div class="quickview-content">
-            <span class="eyebrow-label" style="margin-bottom:6px;">${escapeHtml(product.concentration)} • ${escapeHtml(product.genderLabel)}</span>
-            <h2 id="modal-aria-title" style="font-family:var(--font-serif);font-size:32px;font-weight:600;margin:0 0 10px;line-height:1.12;">
-              ${escapeHtml(product.name)}
-            </h2>
-            <div style="display:flex;align-items:baseline;gap:12px;margin-bottom:14px;">
-              <span style="font-size:24px;font-weight:800;">${formatBgnShort(variant.priceBgn)}</span>
-              <span style="font-size:14px;color:var(--ink-muted);font-weight:600;">(${toEur(variant.priceBgn)} €)</span>
-              ${variant.oldPriceBgn ? `<span class="price-old">${formatBgnShort(variant.oldPriceBgn)}</span>` : ""}
-            </div>
-            <p style="font-size:14px;color:var(--ink-secondary);margin:0 0 16px;line-height:1.65;">
-              ${escapeHtml(product.description)}
-            </p>
+          <p style="font-size:12px;color:var(--ink-muted);margin:0 0 14px;">
+            + доставка с Еконт или Спиди за сметка на купувача (с включен Преглед)
+          </p>
 
-            <div class="pyramid-box">
-              <div class="pyramid-tier">
-                <span class="pyramid-tier-label">Връхни</span>
-                <span>${escapeHtml(product.pyramid?.top || product.shortNotes)}</span>
-              </div>
-              <div class="pyramid-tier">
-                <span class="pyramid-tier-label">Сърце</span>
-                <span>${escapeHtml(product.pyramid?.heart || "Благородни ориенталски акорди")}</span>
-              </div>
-              <div class="pyramid-tier">
-                <span class="pyramid-tier-label">База</span>
-                <span>${escapeHtml(product.pyramid?.base || "Мускус, Уд и Кехлибар")}</span>
-              </div>
-            </div>
+          <p style="font-size:14px;color:var(--ink-secondary);margin:0 0 16px;line-height:1.65;">
+            ${escapeHtml(product.description)}
+          </p>
 
-            <div class="meters-row">
-              <div>
-                <div class="meter-label"><span>Трайност</span><span>${product.longevityHrs} часа+</span></div>
-                <div class="meter-bar"><div class="meter-fill" style="width:${product.longevityPct || 92}%"></div></div>
-              </div>
-              <div>
-                <div class="meter-label"><span>Шлейф (Проекция)</span><span>Висок</span></div>
-                <div class="meter-bar"><div class="meter-fill" style="width:${product.sillagePct || 88}%"></div></div>
-              </div>
+          <div class="specs-box">
+            <div class="spec-row">
+              <span class="spec-label">Разфасовка</span>
+              <span>${escapeHtml(product.specs?.format || product.subtitle)}</span>
             </div>
+            <div class="spec-row">
+              <span class="spec-label">Състав</span>
+              <span>${escapeHtml(product.specs?.composition || "Високо качество")}</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-label">Характер</span>
+              <span>${escapeHtml(product.specs?.scent || product.shortNotes)}</span>
+            </div>
+          </div>
 
-            <div style="margin-bottom:18px;">
-              <span class="field-label">Изберете разфасовка:</span>
-              <div class="size-pills" id="qv-variant-pills" style="margin-bottom:0;">
-                ${product.variants
-                  .map(
-                    (v, idx) => `
-                  <button type="button" class="size-pill ${idx === vIdx ? "is-selected" : ""}" data-qv-idx="${idx}">
-                    ${escapeHtml(v.label)} — ${formatBgnShort(v.priceBgn)}
-                  </button>
-                `
-                  )
-                  .join("")}
-              </div>
-            </div>
-
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-              <button type="button" class="btn-primary" id="qv-add-cart-btn">Добави в количката</button>
-              <button type="button" class="btn-secondary" id="qv-order-econt-btn">Поръчай с Еконт</button>
-            </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <button type="button" class="btn-primary" id="qv-add-cart-btn">Добави в количката</button>
+            <button type="button" class="btn-secondary" id="qv-order-econt-btn">Поръчай веднага</button>
           </div>
         </div>
-      `);
+      </div>
+    `);
 
-      document.querySelectorAll("[data-qv-idx]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          vIdx = Number(btn.getAttribute("data-qv-idx"));
-          state.selectedVariants[product.id] = vIdx;
-          renderCatalog();
-          renderModalContent();
-        });
-      });
+    document.getElementById("qv-add-cart-btn")?.addEventListener("click", () => {
+      addToCart(product.id, 1);
+      closeAllOverlays();
+    });
 
-      document.getElementById("qv-add-cart-btn")?.addEventListener("click", () => {
-        addToCart(product.id, vIdx, 1);
-        closeAllOverlays();
-      });
-
-      document.getElementById("qv-order-econt-btn")?.addEventListener("click", () => {
-        addToCart(product.id, vIdx, 1);
-        openCartDrawer();
-        setTimeout(() => {
-          document.getElementById("econt-checkout-form")?.scrollIntoView({ behavior: "smooth" });
-          document.getElementById("cust-name")?.focus();
-        }, 220);
-      });
-    }
-
-    renderModalContent();
+    document.getElementById("qv-order-econt-btn")?.addEventListener("click", () => {
+      addToCart(product.id, 1);
+      openCartDrawer();
+      setTimeout(() => {
+        document.getElementById("econt-checkout-form")?.scrollIntoView({ behavior: "smooth" });
+        document.getElementById("cust-name")?.focus();
+      }, 200);
+    });
   }
 
   function buildOrderSummaryText(order) {
     const itemsLines = order.items
-      .map((i) => `• ${i.name} (${i.variantLabel}) x${i.qty} — ${(i.priceBgn * i.qty).toFixed(2)} лв.`)
+      .map(
+        (i) =>
+          `• ${i.name} x${i.qty} — ${formatEurMain(i.priceEur * i.qty)} (${toBgn(i.priceEur * i.qty)} лв.)`
+      )
       .join("\n");
     return [
-      `ПОРЪЧКА ${order.orderNumber} — MAISON NUR PARFUMS`,
+      `НОВА ПОРЪЧКА ${order.orderNumber} — NUR BOUTIQUE`,
       `Дата: ${order.createdAt}`,
       `Клиент: ${order.customer.name} | Тел: ${order.customer.phone}`,
-      `Доставка: ${order.deliveryLabel} — ${order.customer.city}, ${order.customer.office}`,
+      `Доставка (${order.deliveryLabel}): гр./с. ${order.customer.city}, ${order.customer.office}`,
       order.customer.note ? `Бележка: ${order.customer.note}` : null,
       `---`,
       itemsLines,
-      `Подарък мостра (2 ml): ${order.freeSample}`,
-      `Общо за плащане (Наложен платеж с Преглед и Тест): ${formatBgnEur(order.grandTotalBgn)}`,
+      `Сума за продуктите: ${formatEurAndBgn(order.subtotalEur)}`,
+      `Доставка: За сметка на купувача (с опция Преглед)`,
     ]
       .filter(Boolean)
       .join("\n");
@@ -908,41 +664,43 @@
     openCenterModal(`
       <button type="button" class="close-btn modal-close-floating" data-close-modal="1" aria-label="Затвори">✕</button>
       <div class="modal-padded">
-        <span class="eyebrow-label" style="color:var(--olive-success);margin-bottom:6px;">Поръчката е приета успешно</span>
-        <h2 id="modal-aria-title" style="font-family:var(--font-serif);font-size:32px;margin:0 0 8px;">
+        <span class="eyebrow-label" style="color:var(--olive-success);margin-bottom:6px;">Поръчката е приета</span>
+        <h2 id="modal-aria-title" style="font-family:var(--font-serif);font-size:31px;margin:0 0 8px;">
           Благодарим Ви, ${escapeHtml(order.customer.name)}!
         </h2>
         <p style="color:var(--ink-secondary);margin:0;">
-          Номер на пратката: <strong>${escapeHtml(order.orderNumber)}</strong> • Изпращане с Еконт с включен <strong>Преглед и Тест</strong>.
+          Номер на поръчка: <strong>${escapeHtml(order.orderNumber)}</strong> • Изпраща се с опция <strong>Преглед</strong>.
         </p>
 
         <div class="receipt-box">
           <div style="display:grid;gap:6px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line-subtle);">
             <div><strong>Получател:</strong> ${escapeHtml(order.customer.name)} (${escapeHtml(order.customer.phone)})</div>
-            <div><strong>Доставка:</strong> ${escapeHtml(order.deliveryLabel)} — гр. ${escapeHtml(order.customer.city)}, ${escapeHtml(order.customer.office)}</div>
-            <div><strong>Безплатна мостра (2 ml):</strong> ${escapeHtml(order.freeSample)}</div>
+            <div><strong>Доставка:</strong> ${escapeHtml(order.deliveryLabel)} — ${escapeHtml(order.customer.city)}, ${escapeHtml(order.customer.office)}</div>
           </div>
           <div style="display:grid;gap:6px;margin-bottom:12px;">
             ${order.items
               .map(
                 (i) => `
               <div style="display:flex;justify-content:space-between;">
-                <span>${escapeHtml(i.name)} (${escapeHtml(i.variantLabel)}) × ${i.qty}</span>
-                <strong>${(i.priceBgn * i.qty).toFixed(2)} лв.</strong>
+                <span>${escapeHtml(i.name)} × ${i.qty}</span>
+                <strong>${formatEurMain(i.priceEur * i.qty)} (${toBgn(i.priceEur * i.qty)} лв.)</strong>
               </div>`
               )
               .join("")}
           </div>
-          <div style="display:flex;justify-content:space-between;padding-top:10px;border-top:1px solid var(--line-subtle);font-size:16px;font-weight:800;">
-            <span>Общо при доставка (Наложен платеж):</span>
-            <span>${formatBgnEur(order.grandTotalBgn)}</span>
+          <div style="display:flex;justify-content:space-between;padding-top:10px;border-top:1px solid var(--line-subtle);font-size:15.5px;font-weight:800;">
+            <span>Сума за продуктите (Наложен платеж):</span>
+            <span>${formatEurAndBgn(order.subtotalEur)} + доставка</span>
+          </div>
+          <div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">
+            * Куриерската услуга се заплаща от купувача при получаване.
           </div>
         </div>
 
         <div style="display:flex;flex-wrap:wrap;gap:10px;">
-          <button type="button" class="btn-primary" id="copy-order-receipt-btn">Копирай детайлите на поръчката</button>
-          <a href="${waUrl}" target="_blank" rel="noopener" class="btn-secondary">Изпрати потвърждение по WhatsApp</a>
-          <button type="button" class="btn-secondary" data-close-modal="1">Продължи разглеждането</button>
+          <button type="button" class="btn-primary" id="copy-order-receipt-btn">Копирай поръчката</button>
+          <a href="${waUrl}" target="_blank" rel="noopener" class="btn-secondary">Изпрати по WhatsApp</a>
+          <button type="button" class="btn-secondary" data-close-modal="1">Обратно към магазина</button>
         </div>
       </div>
     `);
@@ -953,86 +711,113 @@
     });
   }
 
+  function resizeUploadedImage(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 720;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.82));
+        };
+        img.onerror = reject;
+        img.src = reader.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
   function openOrdersAndAdminModal(defaultTab) {
     const activeTab = defaultTab || "orders";
 
     function renderView(tab) {
       const ordersHtml =
         state.orders.length === 0
-          ? `<p style="color:var(--ink-secondary);padding:18px 0;">Все още нямате направени поръчки от това устройство.</p>`
+          ? `<p style="color:var(--ink-secondary);padding:16px 0;">Все още няма направени поръчки от това устройство.</p>`
           : state.orders
               .map(
                 (o) => `
               <div class="receipt-box" style="margin:12px 0;">
                 <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
                   <strong>${escapeHtml(o.orderNumber)} • ${escapeHtml(o.createdAt)}</strong>
-                  <span class="verified-tag">Готова за Еконт (Преглед &amp; Тест)</span>
+                  <span style="font-size:11.5px;font-weight:700;color:var(--olive-success);">Наложен платеж + доставка от купувача</span>
                 </div>
-                <div style="font-size:13px;color:var(--ink-secondary);margin-bottom:8px;">
+                <div style="font-size:13px;color:var(--ink-secondary);margin-bottom:6px;">
                   ${escapeHtml(o.customer.name)} (${escapeHtml(o.customer.phone)}) — ${escapeHtml(o.customer.city)}, ${escapeHtml(o.customer.office)}
                 </div>
                 <div style="font-size:13px;">
-                  ${o.items.map((i) => `${escapeHtml(i.name)} (${escapeHtml(i.variantLabel)}) ×${i.qty}`).join(", ")}
+                  ${o.items.map((i) => `${escapeHtml(i.name)} ×${i.qty}`).join(", ")}
                 </div>
-                <div style="margin-top:8px;font-weight:800;">Сума: ${formatBgnEur(o.grandTotalBgn)}</div>
+                <div style="margin-top:8px;font-weight:800;">Продукти: ${formatEurAndBgn(o.subtotalEur)} + доставка</div>
               </div>
             `
               )
               .join("");
 
       const adminFormHtml = `
-        <form id="admin-add-perfume-form" style="display:grid;gap:12px;margin-top:14px;">
+        <form id="admin-add-item-form" style="display:grid;gap:12px;margin-top:14px;">
           <div class="form-row-2">
             <div>
-              <label class="field-label" for="adm-name">Име на парфюма *</label>
-              <input type="text" id="adm-name" class="form-input" placeholder="напр. Royal Madinah Oud" required />
-            </div>
-            <div>
-              <label class="field-label" for="adm-conc">Концентрация *</label>
-              <input type="text" id="adm-conc" class="form-input" value="Extrait de Parfum • 35%" required />
-            </div>
-          </div>
-          <div class="form-row-2">
-            <div>
-              <label class="field-label" for="adm-cat">Категория</label>
-              <select id="adm-cat" class="form-select">
-                <option value="edp,unisex">Нишов Парфюм (Унисекс)</option>
-                <option value="edp,men">Мъжки Парфюм</option>
-                <option value="edp,women">Дамски Парфюм</option>
-                <option value="attar,unisex">0% Алкохол Мускус / Атар</option>
-                <option value="gift,unisex">Подаръчна Кутия</option>
+              <label class="field-label" for="adm-type">Вид артикул</label>
+              <select id="adm-type" class="form-select">
+                <option value="perfume">Муск парфюм за мазане (10 €)</option>
+                <option value="rug">Килим (15 €)</option>
               </select>
             </div>
             <div>
-              <label class="field-label" for="adm-price">Цена за 100 ml / основен флакон (лв.) *</label>
-              <input type="number" id="adm-price" class="form-input" placeholder="119" min="5" step="1" required />
+              <label class="field-label" for="adm-price">Цена в евро (€) *</label>
+              <input type="number" id="adm-price" class="form-input" value="10" min="1" step="0.5" required />
             </div>
           </div>
+
           <div>
-            <label class="field-label" for="adm-notes">Ароматни нотки *</label>
-            <input type="text" id="adm-notes" class="form-input" placeholder="Камбоджански уд, ванилия, роза, амбър" required />
+            <label class="field-label" for="adm-name">Име на артикула *</label>
+            <input type="text" id="adm-name" class="form-input" placeholder="напр. Al-Rehab White Musk 6 ml / Кадифен килим" required />
           </div>
+
           <div>
-            <label class="field-label" for="adm-img">Снимка (избери студиен флакон или постави линк)</label>
-            <select id="adm-img" class="form-select">
-              <option value="images/imperial-oud.jpg">Тъмен Кристал &amp; Злато (Oud)</option>
-              <option value="images/white-musk-tahara.jpg">Матирано Бяло Стъкло (Бял Мускус)</option>
-              <option value="images/velvet-rose-amber.jpg">Рубинен Кристал (Роза &amp; Амбър)</option>
-              <option value="images/saffron-elixir.jpg">Златен Еликсир (Шафран &amp; Ванилия)</option>
-              <option value="images/black-musk-attar.jpg">Черен Обсидиан (Черен Мускус Атар)</option>
-              <option value="images/emerald-bergamot.jpg">Смарагдов Флакон (Бергамот &amp; Кедър)</option>
-              <option value="images/amber-vanilla-silk.jpg">Копринен Шампанско Флакон (Ванилия)</option>
-              <option value="images/royal-gift-coffret.jpg">Луксозна Подаръчна Кутия</option>
-            </select>
+            <label class="field-label" for="adm-notes">Кратко описание / нотки / цвят *</label>
+            <input type="text" id="adm-notes" class="form-input" placeholder="напр. Чист бял мускус за мазане, 0% алкохол" required />
           </div>
-          <button type="submit" class="btn-primary">Запази парфюма в каталога</button>
+
+          <div class="form-row-2">
+            <div>
+              <label class="field-label" for="adm-file">Качи снимка от телефона / компютъра</label>
+              <input type="file" id="adm-file" class="form-input" accept="image/*" />
+            </div>
+            <div>
+              <label class="field-label" for="adm-preset-img">Или избери студийна снимка</label>
+              <select id="adm-preset-img" class="form-select">
+                <option value="images/choco-musk.jpg">Al-Rehab Choco Musk</option>
+                <option value="images/musk-al-madinah.jpg">Al-Rehab Musk Al Madinah</option>
+                <option value="images/zahrat-hawaii.jpg">Al-Rehab Zahrat Hawaii</option>
+                <option value="images/diala.jpg">Al-Rehab Diala</option>
+                <option value="images/strovolos.jpg">Al-Rehab Strovolos</option>
+                <option value="images/diwan.jpg">Al-Rehab Diwan</option>
+                <option value="images/al-rehab-blue.jpg">Al-Rehab Blue</option>
+                <option value="images/rug-emerald.jpg">Зелен кадифен килим</option>
+                <option value="images/rug-burgundy.jpg">Бордо кадифен килим</option>
+                <option value="images/rug-navy.jpg">Тъмносин кадифен килим</option>
+                <option value="images/rug-cream.jpg">Кремав релефен килим</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="submit" class="btn-primary">Добави артикула в магазина</button>
         </form>
       `;
 
       openCenterModal(`
         <button type="button" class="close-btn modal-close-floating" data-close-modal="1" aria-label="Затвори">✕</button>
         <div class="modal-padded">
-          <h2 id="modal-aria-title" style="font-family:var(--font-serif);font-size:30px;margin:0 0 14px;">
+          <h2 id="modal-aria-title" style="font-family:var(--font-serif);font-size:29px;margin:0 0 14px;">
             Поръчки &amp; Управление на Магазина
           </h2>
           <div style="display:flex;gap:8px;margin-bottom:16px;border-bottom:1px solid var(--line-subtle);padding-bottom:12px;">
@@ -1040,7 +825,7 @@
               Моите Поръчки (${state.orders.length})
             </button>
             <button type="button" class="cat-tab ${tab === "admin" ? "is-active" : ""}" id="modal-tab-admin">
-              + Добави Нов Парфюм
+              + Добави Парфюм / Килим
             </button>
           </div>
           ${tab === "orders" ? ordersHtml : adminFormHtml}
@@ -1050,57 +835,57 @@
       document.getElementById("modal-tab-orders")?.addEventListener("click", () => renderView("orders"));
       document.getElementById("modal-tab-admin")?.addEventListener("click", () => renderView("admin"));
 
-      document.getElementById("admin-add-perfume-form")?.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const name = document.getElementById("adm-name").value.trim();
-        const conc = document.getElementById("adm-conc").value.trim();
-        const cats = document.getElementById("adm-cat").value.split(",");
-        const price = Number(document.getElementById("adm-price").value) || 99;
-        const notes = document.getElementById("adm-notes").value.trim();
-        const img = document.getElementById("adm-img").value;
-        if (!name || !notes) return;
+      const typeSel = document.getElementById("adm-type");
+      const priceInp = document.getElementById("adm-price");
+      typeSel?.addEventListener("change", () => {
+        if (priceInp) priceInp.value = typeSel.value === "rug" ? "15" : "10";
+      });
 
-        const isAttar = cats.includes("attar");
-        const newProd = {
+      document.getElementById("admin-add-item-form")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const type = document.getElementById("adm-type").value;
+        const priceEur = Number(document.getElementById("adm-price").value) || (type === "rug" ? 15 : 10);
+        const name = document.getElementById("adm-name").value.trim();
+        const notes = document.getElementById("adm-notes").value.trim();
+        const file = document.getElementById("adm-file")?.files?.[0];
+        let image = document.getElementById("adm-preset-img").value;
+
+        if (!name || !notes) return;
+        if (file) {
+          try {
+            image = await resizeUploadedImage(file);
+          } catch {
+            // fallback to preset image
+          }
+        }
+
+        const newItem = {
           id: "custom-" + Date.now(),
+          type,
           name,
-          concentration: conc,
-          categories: cats,
-          genderLabel: isAttar ? "0% Алкохол" : "Нишова Селекция",
-          family: isAttar ? "musk" : "oud",
-          occasions: ["evening", "daily"],
-          alcoholFree: isAttar,
-          bestseller: true,
-          longevityHrs: 20,
-          longevityPct: 94,
-          sillagePct: 90,
-          image: img,
+          subtitle:
+            type === "perfume"
+              ? "6 ml рол-он за мазане • 0% Алкохол"
+              : "Кадифен килим / Сеждаде • 70 × 110 см",
+          badge: type === "perfume" ? "0% Алкохол • Рол-он" : "Меко Кадифе",
+          priceEur,
+          image,
           shortNotes: notes,
-          description: `${name} — висококонцентриран бутиков аромат с нотки на ${notes}. Доставя се с Еконт с включен Преглед и Тест.`,
-          pyramid: {
-            top: notes,
-            heart: "Концентрирано парфюмно сърце",
-            base: "Дълготрайна ориенталска база",
+          description: `${name} — ${notes}. Изпраща се с Еконт или Спиди с опция Преглед (доставката е за сметка на купувача).`,
+          specs: {
+            format: type === "perfume" ? "6 ml рол-он за мазане" : "Стандартен размер ~ 70 × 110 см",
+            composition: type === "perfume" ? "Концентрирано масло (0% алкохол)" : "Меко плътно кадифе",
+            scent: notes,
           },
-          variants: isAttar
-            ? [
-                { label: "12 ml Лукс флакон", ml: 12, priceBgn: price, oldPriceBgn: null },
-                { label: "24 ml Двоен", ml: 24, priceBgn: Math.round(price * 1.75), oldPriceBgn: null },
-              ]
-            : [
-                { label: "50 ml", ml: 50, priceBgn: Math.round(price * 0.68), oldPriceBgn: null },
-                { label: "100 ml", ml: 100, priceBgn: price, oldPriceBgn: null },
-              ],
-          defaultVariantIdx: isAttar ? 0 : 1,
         };
 
-        state.customProducts.unshift(newProd);
+        state.customProducts.unshift(newItem);
         saveJson(STORAGE_KEYS.CUSTOM_PRODUCTS, state.customProducts);
         state.activeCategory = "all";
         syncCategoryTabs();
         renderCatalog();
         closeAllOverlays();
-        showToast(`Парфюмът „${name}“ е добавен в магазина!`);
+        showToast(`Добавено: ${name} (${formatEurMain(priceEur)})`);
       });
     }
 
@@ -1108,11 +893,43 @@
   }
 
   /* ==========================================================================
-     Event Listeners Initialization
+     Events
      ========================================================================== */
 
+  function handleCardAction(e) {
+    const target = e.target.closest("[data-action]");
+    if (!target) return;
+    const action = target.getAttribute("data-action");
+    const id = target.getAttribute("data-id");
+
+    if (action === "toggle-fav") {
+      e.stopPropagation();
+      if (state.favorites.includes(id)) {
+        state.favorites = state.favorites.filter((x) => x !== id);
+      } else {
+        state.favorites.push(id);
+        showToast("Добавено в Любими ♥");
+      }
+      saveJson(STORAGE_KEYS.FAVS, state.favorites);
+      syncCategoryTabs();
+      renderCatalog();
+    } else if (action === "add-cart") {
+      e.stopPropagation();
+      addToCart(id, 1);
+    } else if (action === "instant-econt") {
+      e.stopPropagation();
+      addToCart(id, 1);
+      openCartDrawer();
+      setTimeout(() => {
+        document.getElementById("econt-checkout-form")?.scrollIntoView({ behavior: "smooth" });
+        document.getElementById("cust-name")?.focus();
+      }, 200);
+    } else if (action === "quickview") {
+      openQuickView(id);
+    }
+  }
+
   function initEvents() {
-    // Sticky header elevation
     window.addEventListener(
       "scroll",
       () => {
@@ -1121,22 +938,10 @@
       { passive: true }
     );
 
-    // Promo banner 1-click apply
-    document.getElementById("apply-welcome-promo-btn")?.addEventListener("click", () => {
-      state.promoApplied = true;
-      saveJson(STORAGE_KEYS.PROMO, true);
-      const promoInput = document.getElementById("promo-code-input");
-      if (promoInput) promoInput.value = "NUR10";
-      renderCart();
-      showToast("Промо код NUR10 (-10% отстъпка) е активиран!");
-    });
-
-    // Featured hero perfume button
     document.getElementById("hero-featured-open-btn")?.addEventListener("click", () => {
-      openQuickView("imperial-oud-extrait");
+      openQuickView("al-rehab-choco-musk");
     });
 
-    // Category tabs
     document.getElementById("category-tabs")?.addEventListener("click", (e) => {
       const btn = e.target.closest(".cat-tab");
       if (!btn) return;
@@ -1146,112 +951,45 @@
       renderCatalog();
     });
 
-    // Nav & Footer filter jump links
-    document.querySelectorAll("[data-filter-jump]").forEach((link) => {
-      link.addEventListener("click", () => {
-        const targetCat = link.getAttribute("data-filter-jump") || "all";
-        state.activeCategory = targetCat;
-        state.favoritesOnly = false;
-        syncCategoryTabs();
-        renderCatalog();
-      });
-    });
-
-    // Search & Sort
     document.getElementById("catalog-search-input")?.addEventListener("input", (e) => {
       state.searchQuery = e.target.value || "";
       renderCatalog();
     });
 
-    document.getElementById("catalog-sort-select")?.addEventListener("change", (e) => {
-      state.sortBy = e.target.value || "featured";
+    document.getElementById("reset-filters-btn")?.addEventListener("click", () => {
+      state.activeCategory = "all";
+      state.favoritesOnly = false;
+      state.searchQuery = "";
+      const inp = document.getElementById("catalog-search-input");
+      if (inp) inp.value = "";
+      syncCategoryTabs();
       renderCatalog();
     });
 
-    // Favorites header toggle
     document.getElementById("favorites-filter-btn")?.addEventListener("click", () => {
       state.favoritesOnly = !state.favoritesOnly;
       syncCategoryTabs();
       renderCatalog();
       document.getElementById("catalog-section")?.scrollIntoView({ behavior: "smooth" });
-      if (state.favoritesOnly) {
-        showToast("Показани са само любимите Ви аромати.");
-      }
     });
 
-    // Delegated Product Grid Actions
-    document.getElementById("products-grid")?.addEventListener("click", (e) => {
-      const target = e.target.closest("[data-action]");
-      if (!target) return;
-      const action = target.getAttribute("data-action");
-      const id = target.getAttribute("data-id");
+    document.getElementById("perfumes-grid")?.addEventListener("click", handleCardAction);
+    document.getElementById("rugs-grid")?.addEventListener("click", handleCardAction);
 
-      if (action === "select-variant") {
-        e.stopPropagation();
-        const vidx = Number(target.getAttribute("data-vidx") || 0);
-        state.selectedVariants[id] = vidx;
-        renderCatalog();
-        renderQuizRecommendation();
-      } else if (action === "toggle-fav") {
-        e.stopPropagation();
-        if (state.favorites.includes(id)) {
-          state.favorites = state.favorites.filter((x) => x !== id);
-        } else {
-          state.favorites.push(id);
-          showToast("Добавено в Любими ♥");
-        }
-        saveJson(STORAGE_KEYS.FAVS, state.favorites);
-        syncCategoryTabs();
-        renderCatalog();
-      } else if (action === "add-cart") {
-        e.stopPropagation();
-        addToCart(id, undefined, 1);
-      } else if (action === "instant-econt") {
-        e.stopPropagation();
-        addToCart(id, undefined, 1);
-        openCartDrawer();
-        setTimeout(() => {
-          document.getElementById("econt-checkout-form")?.scrollIntoView({ behavior: "smooth" });
-          document.getElementById("cust-name")?.focus();
-        }, 220);
-      } else if (action === "quickview") {
-        openQuickView(id);
-      }
-    });
-
-    // Quiz buttons
-    document.querySelectorAll(".quiz-opt-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const q = btn.getAttribute("data-q");
-        const val = btn.getAttribute("data-val");
-        if (!q || !val) return;
-        state.quiz[q] = val;
-        btn.parentElement?.querySelectorAll(".quiz-opt-btn").forEach((sib) => {
-          sib.classList.toggle("is-selected", sib === btn);
-        });
-        renderQuizRecommendation();
-      });
-    });
-
-    // Cart Drawer Triggers
     document.getElementById("open-cart-btn")?.addEventListener("click", openCartDrawer);
-    document.getElementById("footer-cart-btn")?.addEventListener("click", openCartDrawer);
     document.getElementById("close-cart-btn")?.addEventListener("click", closeAllOverlays);
     document.getElementById("global-backdrop")?.addEventListener("click", closeAllOverlays);
 
-    // Center Modal Close Delegation
     document.getElementById("center-modal-wrap")?.addEventListener("click", (e) => {
       if (e.target.id === "center-modal-wrap" || e.target.closest("[data-close-modal]")) {
         closeAllOverlays();
       }
     });
 
-    // Escape key closes modals/drawers
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") closeAllOverlays();
     });
 
-    // Cart quantity & remove delegation
     document.getElementById("cart-items-container")?.addEventListener("click", (e) => {
       const dec = e.target.closest("[data-cart-dec]");
       if (dec) return updateCartQty(dec.getAttribute("data-cart-dec"), -1);
@@ -1261,20 +999,6 @@
       if (rem) return removeCartItem(rem.getAttribute("data-cart-rem"));
     });
 
-    // Promo code inside cart
-    document.getElementById("apply-promo-btn")?.addEventListener("click", () => {
-      const code = (document.getElementById("promo-code-input")?.value || "").trim().toUpperCase();
-      if (code === "NUR10" || code === "PARFUM10") {
-        state.promoApplied = true;
-        saveJson(STORAGE_KEYS.PROMO, true);
-        renderCart();
-        showToast("Отстъпка -10% е приложена успешно!");
-      } else {
-        showToast("Невалиден код. Опитайте с NUR10 за -10%.");
-      }
-    });
-
-    // Delivery radio cards (Econt office vs Address)
     document.querySelectorAll("[data-delivery]").forEach((card) => {
       card.addEventListener("click", () => {
         state.deliveryMethod = card.getAttribute("data-delivery") || "econt_office";
@@ -1284,17 +1008,15 @@
         const destLabel = document.getElementById("cust-destination-label");
         const destInput = document.getElementById("cust-office");
         if (state.deliveryMethod === "econt_office") {
-          if (destLabel) destLabel.textContent = "Офис на Еконт / Еконтомат *";
-          if (destInput) destInput.placeholder = "напр. Офис Еконт Център / Еконтомат Кауфланд";
+          if (destLabel) destLabel.textContent = "Офис на Еконт или Спиди *";
+          if (destInput) destInput.placeholder = "напр. Офис Еконт Център";
         } else {
-          if (destLabel) destLabel.textContent = "Точен адрес за доставка с куриер *";
-          if (destInput) destInput.placeholder = "ул., №, вход, етаж, апартамент";
+          if (destLabel) destLabel.textContent = "Точен личен адрес за доставка *";
+          if (destInput) destInput.placeholder = "ул., №, вход, етаж, ап.";
         }
-        renderCart();
       });
     });
 
-    // Submit Econt Checkout Form
     document.getElementById("econt-checkout-form")?.addEventListener("submit", (e) => {
       e.preventDefault();
       const errEl = document.getElementById("checkout-error-msg");
@@ -1304,32 +1026,23 @@
         errEl.style.display = "block";
       };
 
-      if (state.cart.length === 0) {
-        return showErr("Количката Ви е празна.");
-      }
+      if (state.cart.length === 0) return showErr("Количката Ви е празна.");
 
       const name = (document.getElementById("cust-name")?.value || "").trim();
       const phone = (document.getElementById("cust-phone")?.value || "").trim();
       const city = (document.getElementById("cust-city")?.value || "").trim();
       const office = (document.getElementById("cust-office")?.value || "").trim();
       const note = (document.getElementById("cust-note")?.value || "").trim();
-      const freeSample =
-        document.getElementById("free-sample-select")?.value || "White Musk Tahara (0% алкохол)";
 
-      if (name.length < 3) {
-        return showErr("Моля, въведете Вашето име и фамилия.");
+      if (name.length < 3) return showErr("Моля, въведете име и фамилия.");
+      if (phone.replace(/[^\d+]/g, "").length < 9) {
+        return showErr("Моля, въведете валиден телефонен номер.");
       }
-      const digitsOnly = phone.replace(/[^\d+]/g, "");
-      if (digitsOnly.length < 9) {
-        return showErr("Моля, въведете валиден български телефонен номер за СМС от Еконт.");
-      }
-      if (city.length < 2) {
-        return showErr("Моля, въведете град или населено място.");
-      }
+      if (city.length < 2) return showErr("Моля, въведете град или село.");
       if (office.length < 3) {
         return showErr(
           state.deliveryMethod === "econt_office"
-            ? "Моля, посочете желания офис на Еконт или Еконтомат."
+            ? "Моля, посочете офис на Еконт или Спиди."
             : "Моля, въведете точен адрес за доставка."
         );
       }
@@ -1351,14 +1064,12 @@
         createdAt: nowStr,
         deliveryMethod: state.deliveryMethod,
         deliveryLabel:
-          state.deliveryMethod === "econt_office" ? "До офис на Еконт" : "До личен адрес с куриер",
+          state.deliveryMethod === "econt_office"
+            ? "До офис на Еконт / Спиди"
+            : "До личен адрес",
         customer: { name, phone, city, office, note },
         items: [...state.cart],
-        freeSample,
-        subtotalBgn: totals.subtotalBgn,
-        discountBgn: totals.discountBgn,
-        shippingBgn: totals.shippingBgn,
-        grandTotalBgn: totals.grandTotalBgn,
+        subtotalEur: totals.subtotalEur,
       };
 
       state.orders.unshift(order);
@@ -1372,20 +1083,14 @@
       openOrderReceiptModal(order);
     });
 
-    // Orders & Admin buttons
     document.getElementById("my-orders-btn")?.addEventListener("click", () => openOrdersAndAdminModal("orders"));
     document.getElementById("footer-orders-btn")?.addEventListener("click", () => openOrdersAndAdminModal("orders"));
     document.getElementById("open-admin-product-btn")?.addEventListener("click", () => openOrdersAndAdminModal("admin"));
     document.getElementById("footer-admin-btn")?.addEventListener("click", () => openOrdersAndAdminModal("admin"));
   }
 
-  /* ==========================================================================
-     Boot
-     ========================================================================== */
-
   syncCategoryTabs();
   renderCatalog();
-  renderQuizRecommendation();
   renderCart();
   initEvents();
 })();
