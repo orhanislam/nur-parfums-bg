@@ -1566,3 +1566,104 @@ a {
     transform: none;
   }
 }
+
+/* ==========================================================================
+   Featured Real Rug Studio Showcase (2-Angle Gallery + Specs)
+   ========================================================================== */
+
+.featured-rug-showcase {
+  background-color: var(--bg-paper);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-soft);
+  display: grid;
+  grid-template-columns: 1.16fr 0.84fr;
+  align-items: stretch;
+}
+
+.rug-gallery-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  background-color: var(--bg-travertine);
+}
+
+.rug-gallery-frame {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  cursor: pointer;
+  background-color: var(--bg-travertine);
+}
+
+.rug-gallery-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.65s var(--ease-out);
+}
+
+.rug-gallery-frame:hover img {
+  transform: scale(1.035);
+}
+
+.rug-angle-caption {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: var(--radius-xs);
+  background-color: hsla(40, 38%, 98%, 0.92);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--line-subtle);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.rug-showcase-body {
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.rug-showcase-title {
+  font-family: var(--font-serif);
+  font-size: clamp(1.75rem, 2.6vw, 2.35rem);
+  font-weight: 600;
+  line-height: 1.15;
+  margin: 6px 0 12px;
+  color: var(--ink-primary);
+}
+
+.rug-showcase-desc {
+  font-size: 14.5px;
+  color: var(--ink-secondary);
+  line-height: 1.65;
+  margin: 0 0 18px;
+}
+
+.rug-showcase-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+@media (max-width: 920px) {
+  .featured-rug-showcase {
+    grid-template-columns: 1fr;
+  }
+  .rug-showcase-body {
+    padding: 24px 20px;
+  }
+}
+
+@media (max-width: 540px) {
+  .rug-gallery-pair,
+  .rug-showcase-actions {
+    grid-template-columns: 1fr;
+  }
+}

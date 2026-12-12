@@ -1,6 +1,7 @@
 /* ==========================================================================
-   NUR BOUTIQUE — Муск Парфюми за Мазане (10 €) & Килими (15 €)
-   Първо парфюмите, после килимите • Доставка за сметка на купувача
+   NUR BOUTIQUE — Муск Парфюми за Мазане (10 €) & Килим (15 €)
+   Първо парфюмите със сребристо 6 ml рол-он шишенце, после реалният килим
+   Доставката е изцяло за сметка на купувача
    ========================================================================== */
 
 (function () {
@@ -9,10 +10,10 @@
   const BGN_PER_EUR = 1.95583;
 
   const STORAGE_KEYS = {
-    CART: "nur_boutique_cart_v2",
-    FAVS: "nur_boutique_favs_v2",
-    ORDERS: "nur_boutique_orders_v2",
-    CUSTOM_PRODUCTS: "nur_boutique_custom_products_v2",
+    CART: "nur_boutique_cart_v3",
+    FAVS: "nur_boutique_favs_v3",
+    ORDERS: "nur_boutique_orders_v3",
+    CUSTOM_PRODUCTS: "nur_boutique_custom_products_v3",
   };
 
   /** @type {Array<Object>} */
@@ -22,200 +23,140 @@
       id: "al-rehab-choco-musk",
       type: "perfume",
       name: "Al-Rehab Choco Musk (Шоко Муск)",
-      subtitle: "6 ml рол-он за мазане • 0% Алкохол",
-      badge: "0% Алкохол • Рол-он",
+      subtitle: "6 ml рол-он шишенце • 0% Алкохол",
+      badge: "0% Алкохол • 6 ml Рол-он",
       priceEur: 10,
       image: "images/choco-musk.jpg",
       shortNotes: "Млечен шоколад, бурбонска ванилия, канела и мек бял мускус",
       description:
-        "Оригинален концентриран муск парфюм за мазане Al-Rehab Choco Musk (6 ml e 0.2 Fl.Oz). Нанася се директно с рол-он топче върху китките и шията. Топъл, сладък и изключително траен аромат на млечен шоколад, ванилия и чист мускус без капка спирт.",
+        "Оригинален концентриран муск парфюм за мазане Al-Rehab Choco Musk в стъклено рол-он шишенце 6 ml със сребриста капачка и оригинална кутийка. Топъл, сладък и много траен аромат на млечен шоколад, ванилия и чист мускус без капка спирт.",
       specs: {
-        format: "6 ml рол-он флакон със златиста капачка (за мазане)",
-        composition: "100% концентрирано парфюмно масло (0% алкохол)",
+        format: "6 ml стъклено рол-он шишенце със сребриста капачка + кутийка",
+        composition: "100% концентрирано парфюмно масло (Free from Alcohol)",
         scent: "Ванилия, млечен шоколад, бял мускус, топъл кехлибар",
-        brand: "Crown Perfumes • Al-Rehab",
       },
     },
     {
       id: "al-rehab-musk-al-madinah",
       type: "perfume",
       name: "Al-Rehab Musk Al Madinah (Муск Ал Медина)",
-      subtitle: "6 ml рол-он за мазане • 0% Алкохол",
-      badge: "0% Алкохол • Рол-он",
+      subtitle: "6 ml рол-он шишенце • 0% Алкохол",
+      badge: "0% Алкохол • 6 ml Рол-он",
       priceEur: 10,
       image: "images/musk-al-madinah.jpg",
-      shortNotes: "Чист медински мускус, благородно сандалово дърво и розова свежест",
+      shortNotes: "Чист медински мускус, благородно сандалово дърво и лека свежест",
       description:
-        "Класически безалкохолен муск за мазане Al-Rehab Musk Al Madinah (6 ml рол-он). Съчетава автентичен чист мускус, меко сандалово дърво и лека ориенталска свежест — идеален за всеки ден и за Джума.",
+        "Класически безалкохолен муск за мазане Al-Rehab Musk Al Madinah в 6 ml стъклено рол-он шишенце със сребриста капачка. Автентичен чист мускус и меко сандалово дърво с дълготраен ефект.",
       specs: {
-        format: "6 ml рол-он флакон за мазане",
+        format: "6 ml стъклено рол-он шишенце със сребриста капачка + кутийка",
         composition: "Концентрирано безалкохолно парфюмно масло (0% алкохол)",
-        scent: "Медински бял мускус, сандалово дърво, нежни ориенталски нотки",
-        brand: "Crown Perfumes • Al-Rehab",
+        scent: "Медински бял мускус, сандалово дърво, ориенталска чистота",
       },
     },
     {
       id: "al-rehab-zahrat-hawaii",
       type: "perfume",
       name: "Al-Rehab Zahrat Hawaii (Захрат Хавай)",
-      subtitle: "6 ml рол-он за мазане • 0% Алкохол",
-      badge: "0% Алкохол • Рол-он",
+      subtitle: "6 ml рол-он шишенце • 0% Алкохол",
+      badge: "0% Алкохол • 6 ml Рол-он",
       priceEur: 10,
       image: "images/zahrat-hawaii.jpg",
       shortNotes: "Тропически кокос, сочен ананас, екзотични цветя и карамел",
       description:
-        "Слънчев и екзотичен концентриран рол-он парфюм за мазане Al-Rehab Zahrat Hawaii (6 ml). Свежо съчетание от кокос, ананас, цитруси и мек сладък мускус без съдържание на алкохол.",
+        "Слънчев и екзотичен концентриран рол-он парфюм за мазане Al-Rehab Zahrat Hawaii (6 ml стъклено шишенце със сребриста капачка). Свежо съчетание от кокос, ананас, цитруси и мек сладък мускус без алкохол.",
       specs: {
-        format: "6 ml рол-он флакон за мазане",
+        format: "6 ml стъклено рол-он шишенце със сребриста капачка + кутийка",
         composition: "Концентрирано парфюмно масло (0% алкохол)",
-        scent: "Кокос, ананас, екзотични цветя, карамелизирано дърво и мускус",
-        brand: "Crown Perfumes • Al-Rehab",
+        scent: "Кокос, ананас, екзотични цветя и сладък мускус",
       },
     },
     {
       id: "al-rehab-diala",
       type: "perfume",
       name: "Al-Rehab Diala (Диала)",
-      subtitle: "6 ml рол-он за мазане • 0% Алкохол",
-      badge: "0% Алкохол • Рол-он",
+      subtitle: "6 ml рол-он шишенце • 0% Алкохол",
+      badge: "0% Алкохол • 6 ml Рол-он",
       priceEur: 10,
       image: "images/diala.jpg",
       shortNotes: "Нежни цветни листенца, пудрена ванилия и копринен розов мускус",
       description:
-        "Ефирен и женствен безалкохолен муск парфюм за мазане Al-Rehab Diala (6 ml рол-он). Фин букет от бели цветя, мека ванилия и пудрен мускус, който оставя чисто и нежно ухание часове наред.",
+        "Ефирен и нежен безалкохолен муск парфюм за мазане Al-Rehab Diala в 6 ml стъклено рол-он шишенце със сребриста капачка. Фин букет от бели цветя, мека ванилия и пудрен мускус.",
       specs: {
-        format: "6 ml рол-он флакон за мазане",
+        format: "6 ml стъклено рол-он шишенце със сребриста капачка + кутийка",
         composition: "Концентрирано парфюмно масло (0% алкохол)",
         scent: "Бели цветя, пудрена ванилия, плодови нотки и розов мускус",
-        brand: "Crown Perfumes • Al-Rehab",
       },
     },
     {
       id: "al-rehab-strovolos",
       type: "perfume",
       name: "Al-Rehab Strovolos (Струволос)",
-      subtitle: "6 ml рол-он за мазане • 0% Алкохол",
-      badge: "0% Алкохол • Рол-он",
+      subtitle: "6 ml рол-он шишенце • 0% Алкохол",
+      badge: "0% Алкохол • 6 ml Рол-он",
       priceEur: 10,
       image: "images/strovolos.jpg",
       shortNotes: "Свежи цитруси, ароматна лавандула, кедрово дърво и чист мускус",
       description:
-        "Стилен и свеж безалкохолен рол-он парфюм за мазане Al-Rehab Strovolos (6 ml). Отличава се с чист мъжки и унисекс характер — зелени цитрусови акорди, дървесна основа и дълготраен мускус.",
+        "Стилен и свеж безалкохолен рол-он парфюм за мазане Al-Rehab Strovolos (6 ml стъклено шишенце със сребриста капачка). Чист мъжки и унисекс характер със зелени цитрусови акорди, кедър и дълготраен мускус.",
       specs: {
-        format: "6 ml рол-он флакон за мазане",
+        format: "6 ml стъклено рол-он шишенце със сребриста капачка + кутийка",
         composition: "Концентрирано парфюмно масло (0% алкохол)",
         scent: "Цитрус, лавандула, кедрово дърво, ветивер и мускус",
-        brand: "Crown Perfumes • Al-Rehab",
       },
     },
     {
       id: "al-rehab-diwan",
       type: "perfume",
       name: "Al-Rehab Diwan (Диван)",
-      subtitle: "6 ml рол-он за мазане • 0% Алкохол",
-      badge: "0% Алкохол • Рол-он",
+      subtitle: "6 ml рол-он шишенце • 0% Алкохол",
+      badge: "0% Алкохол • 6 ml Рол-он",
       priceEur: 10,
       image: "images/diwan.jpg",
       shortNotes: "Топъл ориенталски мускус, фини подправки, кехлибар и дървесни нотки",
       description:
-        "Богат ориенталски муск за мазане Al-Rehab Diwan (6 ml рол-он). Топъл, плътен и благороден аромат с нотки на кехлибар, ориенталски подправки и мека дървесно-мускусна основа без алкохол.",
+        "Богат ориенталски муск за мазане Al-Rehab Diwan в 6 ml стъклено рол-он шишенце със сребриста капачка. Топъл, плътен и благороден аромат с нотки на кехлибар, ориенталски подправки и мека мускусна основа.",
       specs: {
-        format: "6 ml рол-он флакон за мазане",
+        format: "6 ml стъклено рол-он шишенце със сребриста капачка + кутийка",
         composition: "Концентрирано парфюмно масло (0% алкохол)",
-        scent: "Ориенталски мускус, кехлибар, кардамон и благородни дървесини",
-        brand: "Crown Perfumes • Al-Rehab",
+        scent: "Ориенталски мускус, кехлибар, подправки и благородни дървесини",
       },
     },
     {
       id: "al-rehab-blue",
       type: "perfume",
       name: "Al-Rehab Blue (Блу Ал-Рехаб)",
-      subtitle: "6 ml рол-он за мазане • 0% Алкохол",
-      badge: "0% Алкохол • Рол-он",
+      subtitle: "6 ml рол-он шишенце • 0% Алкохол",
+      badge: "0% Алкохол • 6 ml Рол-он",
       priceEur: 10,
       image: "images/al-rehab-blue.jpg",
       shortNotes: "Хладна морска свежест, бергамот, амбър и чист мъжки мускус",
       description:
-        "Освежаващ и модерен концентриран парфюм за мазане Al-Rehab Blue (6 ml рол-он). Комбинира прохладни цитрусово-морски нотки с чист мускус и дървесен финал — отличен за ежедневно носене.",
+        "Освежаващ концентриран парфюм за мазане Al-Rehab Blue в 6 ml стъклено рол-он шишенце със сребриста капачка. Съчетава прохладни цитрусово-морски нотки с чист мускус за ежедневно носене.",
       specs: {
-        format: "6 ml рол-он флакон за мазане",
+        format: "6 ml стъклено рол-он шишенце със сребриста капачка + кутийка",
         composition: "Концентрирано парфюмно масло (0% алкохол)",
         scent: "Бергамот, морски бриз, дървесен амбър и чист мускус",
-        brand: "Crown Perfumes • Al-Rehab",
       },
     },
 
-    // ==================== 2. КИЛИМИ (15.00 €) ====================
+    // ==================== 2. РЕАЛНИЯТ КИЛИМ НА МАГАЗИНА (15.00 €) ====================
     {
-      id: "rug-emerald-velvet",
+      id: "rug-cream-copper-gold",
       type: "rug",
-      name: "Изумрудено зелен кадифен килим",
-      subtitle: "Кадифен килим / Сеждаде • 70 × 110 см",
-      badge: "Меко Кадифе",
+      featuredShowcase: true,
+      name: "Кадифен Килим (Сеждаде) — Кремав със златисти ресни",
+      subtitle: "Меко кадифе с релефен бордюр и златни ресни • ~ 70 × 110 см",
+      badge: "Наличен • Меко Кадифе",
       priceEur: 15,
-      image: "images/rug-emerald.jpg",
-      shortNotes: "Плътно изумрудено кадифе със златисто-кремава геометрична рамка и ресни",
+      image: "images/rug-real-main.jpg",
+      detailImage: "images/rug-real-detail.jpg",
+      shortNotes: "Нежно кремаво кадифе, медно-кафява двойна арка, релефна флорална рамка и златисто-жълти ресни",
       description:
-        "Мек и плътен кадифен килим (сеждаде) в наситен изумрудено зелен цвят с класическа геометрична арка и здрави кремави ресни. Приятен и мек при допир, лесен за сгъване и поддръжка.",
+        "Мек и приятен на допир кадифен килим (сеждаде) в светъл кремаво-шампанско тон. Отличава се с фино изработена двойна медно-кафява арка (михраб), богат триъгълен орнамент в основата, широк релефен бордюр, обшити кантове и гъсти златисто-жълти ресни в двата края.",
       specs: {
-        format: "Стандартен размер ~ 70 × 110 см",
-        composition: "Плътно меко кадифе с тъкана орнаментика и ресни",
-        scent: "Цвят: Изумрудено зелено със златисто-кремав бордюр",
-        brand: "Наличен за изпращане с преглед",
-      },
-    },
-    {
-      id: "rug-burgundy-gold",
-      type: "rug",
-      name: "Бордо кадифен килим със златен мотив",
-      subtitle: "Кадифен килим / Сеждаде • 70 × 110 см",
-      badge: "Меко Кадифе",
-      priceEur: 15,
-      image: "images/rug-burgundy.jpg",
-      shortNotes: "Кралско бордо с богата традиционна златисто-кремава плетка и ресни",
-      description:
-        "Традиционен плътен кадифен килим в топъл цвят бордо с детайлна златисто-бежова орнаментика и мека повърхност. Отличен избор както за дома, така и за подарък.",
-      specs: {
-        format: "Стандартен размер ~ 70 × 110 см",
-        composition: "Плътно тъкано кадифе със здрава основа",
-        scent: "Цвят: Тъмно бордо със златисто и кремаво",
-        brand: "Наличен за изпращане с преглед",
-      },
-    },
-    {
-      id: "rug-midnight-navy",
-      type: "rug",
-      name: "Тъмносин кадифен килим",
-      subtitle: "Кадифен килим / Сеждаде • 70 × 110 см",
-      badge: "Меко Кадифе",
-      priceEur: 15,
-      image: "images/rug-navy.jpg",
-      shortNotes: "Дълбоко тъмносиньо кадифе с фина сребристо-бежова бродерия и бели ресни",
-      description:
-        "Елегантен тъмносин кадифен килим (сеждаде) с изчистена геометрична арка и мека кадифена текстура. Практичен, устойчив и много приятен на допир.",
-      specs: {
-        format: "Стандартен размер ~ 70 × 110 см",
-        composition: "Меко шенилно кадифе с ресни",
-        scent: "Цвят: Тъмносиньо със светли орнаменти",
-        brand: "Наличен за изпращане с преглед",
-      },
-    },
-    {
-      id: "rug-cream-sandstone",
-      type: "rug",
-      name: "Кремаво-бежов релефен килим",
-      subtitle: "Кадифен килим / Сеждаде • 70 × 110 см",
-      badge: "Меко Кадифе",
-      priceEur: 15,
-      image: "images/rug-cream.jpg",
-      shortNotes: "Светъл кремаво-пясъчен тон с нежен релефен мотив и меки ресни",
-      description:
-        "Изчистен светъл кадифен килим в топъл кремаво-бежов нюанс с релефна тъкана арка и фини ресни. Подходящ за светъл интериор и специален подарък.",
-      specs: {
-        format: "Стандартен размер ~ 70 × 110 см",
-        composition: "Релефно меко кадифе с ресни",
-        scent: "Цвят: Кремаво / Пясъчно бежово",
-        brand: "Наличен за изпращане с преглед",
+        format: "Стандартен размер ~ 70 × 110 см (лесен за сгъване и пренасяне)",
+        composition: "Меко кадифе с обшити ръбове и здрави златисти ресни",
+        scent: "Цвят: Светло кремаво с медно-кафява орнаментика и златни ресни",
       },
     },
   ];
@@ -253,7 +194,6 @@
   };
 
   function getAllProducts() {
-    // Always preserve perfumes first, rugs second
     const all = [...state.customProducts, ...DEFAULT_PRODUCTS];
     const perfumes = all.filter((p) => p.type === "perfume");
     const rugs = all.filter((p) => p.type === "rug");
@@ -295,7 +235,7 @@
   }
 
   /* ==========================================================================
-     Render Ordered Catalog (1. Musk Perfumes -> 2. Rugs)
+     Render Ordered Catalog (1. Musk Perfumes -> 2. Real Rug Showcase)
      ========================================================================== */
 
   function buildCardHtml(product) {
@@ -361,13 +301,69 @@
     `;
   }
 
+  function buildFeaturedRugShowcaseHtml(rug) {
+    return `
+      <article class="featured-rug-showcase" data-product-card="${escapeHtml(rug.id)}">
+        <div class="rug-gallery-pair">
+          <div class="rug-gallery-frame" data-action="quickview" data-id="${escapeHtml(rug.id)}">
+            <img src="${escapeHtml(rug.image)}" alt="${escapeHtml(rug.name)} — цял вид" decoding="async" />
+            <span class="rug-angle-caption">Цял вид в студио</span>
+          </div>
+          <div class="rug-gallery-frame" data-action="quickview" data-id="${escapeHtml(rug.id)}">
+            <img src="${escapeHtml(rug.detailImage || rug.image)}" alt="${escapeHtml(rug.name)} — детайл на кадифето и ресните" decoding="async" />
+            <span class="rug-angle-caption">Детайл на кадифето &amp; ресните</span>
+          </div>
+        </div>
+
+        <div class="rug-showcase-body">
+          <span class="eyebrow-label" style="margin-bottom:4px;">${escapeHtml(rug.badge)}</span>
+          <h3 class="rug-showcase-title">${escapeHtml(rug.name)}</h3>
+          <p class="rug-showcase-desc">${escapeHtml(rug.description)}</p>
+
+          <div class="specs-box" style="margin:0 0 16px;">
+            <div class="spec-row">
+              <span class="spec-label">Размер</span>
+              <span>${escapeHtml(rug.specs?.format || "~ 70 × 110 см")}</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-label">Изработка</span>
+              <span>${escapeHtml(rug.specs?.composition || "Меко кадифе със златисти ресни")}</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-label">Детайли</span>
+              <span>${escapeHtml(rug.specs?.scent || rug.shortNotes)}</span>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+              <span style="font-size:26px;font-weight:800;color:var(--ink-primary);">${formatEurMain(rug.priceEur)}</span>
+              <span style="font-size:14px;font-weight:600;color:var(--ink-muted);margin-left:6px;">(${toBgn(rug.priceEur)} лв.)</span>
+            </div>
+            <span style="font-size:12px;color:var(--ink-muted);font-weight:600;">+ доставка за сметка на купувача</span>
+          </div>
+
+          <div class="rug-showcase-actions">
+            <button type="button" class="btn-primary" data-action="add-cart" data-id="${escapeHtml(rug.id)}">
+              Добави в количката
+            </button>
+            <button type="button" class="btn-secondary" data-action="instant-econt" data-id="${escapeHtml(rug.id)}">
+              Поръчай с Еконт / Спиди
+            </button>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
   function renderCatalog() {
     const perfumesBlock = document.getElementById("perfumes-section");
     const rugsBlock = document.getElementById("rugs-section");
     const perfumesGrid = document.getElementById("perfumes-grid");
+    const rugsShowcase = document.getElementById("rugs-showcase-container");
     const rugsGrid = document.getElementById("rugs-grid");
     const emptyBox = document.getElementById("empty-search-box");
-    if (!perfumesBlock || !rugsBlock || !perfumesGrid || !rugsGrid || !emptyBox) return;
+    if (!perfumesBlock || !rugsBlock || !perfumesGrid || !rugsShowcase || !rugsGrid || !emptyBox) return;
 
     const q = state.searchQuery.trim().toLowerCase();
     const matchesFilter = (p) => {
@@ -403,9 +399,14 @@
 
     if (rugs.length > 0) {
       rugsBlock.style.display = "block";
-      rugsGrid.innerHTML = rugs.map(buildCardHtml).join("");
+      const featuredRug = rugs.find((r) => r.featuredShowcase && r.detailImage);
+      const extraRugs = rugs.filter((r) => r !== featuredRug);
+      rugsShowcase.innerHTML = featuredRug ? buildFeaturedRugShowcaseHtml(featuredRug) : "";
+      rugsGrid.innerHTML = extraRugs.map(buildCardHtml).join("");
+      rugsGrid.style.display = extraRugs.length > 0 ? "grid" : "none";
     } else {
       rugsBlock.style.display = "none";
+      rugsShowcase.innerHTML = "";
       rugsGrid.innerHTML = "";
     }
   }
@@ -537,7 +538,7 @@
   }
 
   /* ==========================================================================
-     Modals (Quick View, Order Confirmation & Admin Manager with Photo Upload)
+     Modals
      ========================================================================== */
 
   function openCartDrawer() {
@@ -573,66 +574,95 @@
   function openQuickView(productId) {
     const product = getAllProducts().find((p) => p.id === productId);
     if (!product) return;
+    let activeImg = product.image;
 
-    openCenterModal(`
-      <button type="button" class="close-btn modal-close-floating" data-close-modal="1" aria-label="Затвори">✕</button>
-      <div class="quickview-grid">
-        <div class="quickview-image">
-          <img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" />
+    function renderQv() {
+      const switcherHtml = product.detailImage
+        ? `
+          <div style="display:flex;gap:8px;margin-bottom:14px;">
+            <button type="button" class="cat-tab ${activeImg === product.image ? "is-active" : ""}" id="qv-img-1" style="padding:6px 12px;font-size:12px;">
+              Цял изглед
+            </button>
+            <button type="button" class="cat-tab ${activeImg === product.detailImage ? "is-active" : ""}" id="qv-img-2" style="padding:6px 12px;font-size:12px;">
+              Детайл кадифе &amp; ресни
+            </button>
+          </div>
+        `
+        : "";
+
+      openCenterModal(`
+        <button type="button" class="close-btn modal-close-floating" data-close-modal="1" aria-label="Затвори">✕</button>
+        <div class="quickview-grid">
+          <div class="quickview-image">
+            <img src="${escapeHtml(activeImg)}" alt="${escapeHtml(product.name)}" />
+          </div>
+          <div class="quickview-content">
+            <span class="eyebrow-label" style="margin-bottom:6px;">${escapeHtml(product.subtitle)}</span>
+            <h2 id="modal-aria-title" style="font-family:var(--font-serif);font-size:30px;font-weight:600;margin:0 0 10px;line-height:1.14;">
+              ${escapeHtml(product.name)}
+            </h2>
+            <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px;">
+              <span style="font-size:25px;font-weight:800;">${formatEurMain(product.priceEur)}</span>
+              <span style="font-size:14px;color:var(--ink-muted);font-weight:600;">(${toBgn(product.priceEur)} лв.)</span>
+            </div>
+            <p style="font-size:12px;color:var(--ink-muted);margin:0 0 14px;">
+              + доставка с Еконт или Спиди за сметка на купувача (с включен Преглед)
+            </p>
+
+            ${switcherHtml}
+
+            <p style="font-size:14px;color:var(--ink-secondary);margin:0 0 16px;line-height:1.65;">
+              ${escapeHtml(product.description)}
+            </p>
+
+            <div class="specs-box">
+              <div class="spec-row">
+                <span class="spec-label">Описание</span>
+                <span>${escapeHtml(product.specs?.format || product.subtitle)}</span>
+              </div>
+              <div class="spec-row">
+                <span class="spec-label">Състав</span>
+                <span>${escapeHtml(product.specs?.composition || "Високо качество")}</span>
+              </div>
+              <div class="spec-row">
+                <span class="spec-label">Детайли</span>
+                <span>${escapeHtml(product.specs?.scent || product.shortNotes)}</span>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <button type="button" class="btn-primary" id="qv-add-cart-btn">Добави в количката</button>
+              <button type="button" class="btn-secondary" id="qv-order-econt-btn">Поръчай веднага</button>
+            </div>
+          </div>
         </div>
-        <div class="quickview-content">
-          <span class="eyebrow-label" style="margin-bottom:6px;">${escapeHtml(product.subtitle)}</span>
-          <h2 id="modal-aria-title" style="font-family:var(--font-serif);font-size:30px;font-weight:600;margin:0 0 10px;line-height:1.14;">
-            ${escapeHtml(product.name)}
-          </h2>
-          <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px;">
-            <span style="font-size:25px;font-weight:800;">${formatEurMain(product.priceEur)}</span>
-            <span style="font-size:14px;color:var(--ink-muted);font-weight:600;">(${toBgn(product.priceEur)} лв.)</span>
-          </div>
-          <p style="font-size:12px;color:var(--ink-muted);margin:0 0 14px;">
-            + доставка с Еконт или Спиди за сметка на купувача (с включен Преглед)
-          </p>
+      `);
 
-          <p style="font-size:14px;color:var(--ink-secondary);margin:0 0 16px;line-height:1.65;">
-            ${escapeHtml(product.description)}
-          </p>
+      document.getElementById("qv-img-1")?.addEventListener("click", () => {
+        activeImg = product.image;
+        renderQv();
+      });
+      document.getElementById("qv-img-2")?.addEventListener("click", () => {
+        activeImg = product.detailImage;
+        renderQv();
+      });
 
-          <div class="specs-box">
-            <div class="spec-row">
-              <span class="spec-label">Разфасовка</span>
-              <span>${escapeHtml(product.specs?.format || product.subtitle)}</span>
-            </div>
-            <div class="spec-row">
-              <span class="spec-label">Състав</span>
-              <span>${escapeHtml(product.specs?.composition || "Високо качество")}</span>
-            </div>
-            <div class="spec-row">
-              <span class="spec-label">Характер</span>
-              <span>${escapeHtml(product.specs?.scent || product.shortNotes)}</span>
-            </div>
-          </div>
+      document.getElementById("qv-add-cart-btn")?.addEventListener("click", () => {
+        addToCart(product.id, 1);
+        closeAllOverlays();
+      });
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-            <button type="button" class="btn-primary" id="qv-add-cart-btn">Добави в количката</button>
-            <button type="button" class="btn-secondary" id="qv-order-econt-btn">Поръчай веднага</button>
-          </div>
-        </div>
-      </div>
-    `);
+      document.getElementById("qv-order-econt-btn")?.addEventListener("click", () => {
+        addToCart(product.id, 1);
+        openCartDrawer();
+        setTimeout(() => {
+          document.getElementById("econt-checkout-form")?.scrollIntoView({ behavior: "smooth" });
+          document.getElementById("cust-name")?.focus();
+        }, 200);
+      });
+    }
 
-    document.getElementById("qv-add-cart-btn")?.addEventListener("click", () => {
-      addToCart(product.id, 1);
-      closeAllOverlays();
-    });
-
-    document.getElementById("qv-order-econt-btn")?.addEventListener("click", () => {
-      addToCart(product.id, 1);
-      openCartDrawer();
-      setTimeout(() => {
-        document.getElementById("econt-checkout-form")?.scrollIntoView({ behavior: "smooth" });
-        document.getElementById("cust-name")?.focus();
-      }, 200);
-    });
+    renderQv();
   }
 
   function buildOrderSummaryText(order) {
@@ -802,10 +832,7 @@
                 <option value="images/strovolos.jpg">Al-Rehab Strovolos</option>
                 <option value="images/diwan.jpg">Al-Rehab Diwan</option>
                 <option value="images/al-rehab-blue.jpg">Al-Rehab Blue</option>
-                <option value="images/rug-emerald.jpg">Зелен кадифен килим</option>
-                <option value="images/rug-burgundy.jpg">Бордо кадифен килим</option>
-                <option value="images/rug-navy.jpg">Тъмносин кадифен килим</option>
-                <option value="images/rug-cream.jpg">Кремав релефен килим</option>
+                <option value="images/rug-real-main.jpg">Кремав кадифен килим със златни ресни</option>
               </select>
             </div>
           </div>
@@ -855,7 +882,7 @@
           try {
             image = await resizeUploadedImage(file);
           } catch {
-            // fallback to preset image
+            // fallback
           }
         }
 
@@ -865,15 +892,18 @@
           name,
           subtitle:
             type === "perfume"
-              ? "6 ml рол-он за мазане • 0% Алкохол"
-              : "Кадифен килим / Сеждаде • 70 × 110 см",
-          badge: type === "perfume" ? "0% Алкохол • Рол-он" : "Меко Кадифе",
+              ? "6 ml рол-он шишенце • 0% Алкохол"
+              : "Кадифен килим / Сеждаде • ~ 70 × 110 см",
+          badge: type === "perfume" ? "0% Алкохол • 6 ml Рол-он" : "Меко Кадифе",
           priceEur,
           image,
           shortNotes: notes,
           description: `${name} — ${notes}. Изпраща се с Еконт или Спиди с опция Преглед (доставката е за сметка на купувача).`,
           specs: {
-            format: type === "perfume" ? "6 ml рол-он за мазане" : "Стандартен размер ~ 70 × 110 см",
+            format:
+              type === "perfume"
+                ? "6 ml стъклено рол-он шишенце със сребриста капачка"
+                : "Стандартен размер ~ 70 × 110 см",
             composition: type === "perfume" ? "Концентрирано масло (0% алкохол)" : "Меко плътно кадифе",
             scent: notes,
           },
@@ -974,6 +1004,7 @@
     });
 
     document.getElementById("perfumes-grid")?.addEventListener("click", handleCardAction);
+    document.getElementById("rugs-showcase-container")?.addEventListener("click", handleCardAction);
     document.getElementById("rugs-grid")?.addEventListener("click", handleCardAction);
 
     document.getElementById("open-cart-btn")?.addEventListener("click", openCartDrawer);
