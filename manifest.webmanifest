@@ -1,0 +1,9 @@
+{
+  "name": "MAISON NUR PARFUMS България",
+  "short_name": "Maison Nur",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F8F5EF",
+  "theme_color": "#211B16",
+  "lang": "bg"
+}

@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MAISON NUR PARFUMS — Арабски и Нишови Парфюми, Безалкохолен Мускус &amp; Oud | Еконт 24ч</title>
+  <meta name="description" content="Луксозен онлайн бутик за автентични арабски и нишови парфюми (Extrait de Parfum), 100% безалкохолен мускус Тахара, камбоджански уд и подаръчни комплекти. Бърза доставка с Еконт за 24 ч. с Преглед и Тест." />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="bg_BG" />
+  <meta property="og:title" content="MAISON NUR PARFUMS — Нишови и Арабски Парфюми &amp; Атар" />
+  <meta property="og:description" content="Висококонцентрирани парфюмни екстракти (28–40%) и чисти безалкохолни масла. Безплатна доставка с Еконт над 100 лв. и безплатен тестер към всяка поръчка." />
+  <meta property="og:image" content="images/hero-collection.jpg" />
+  <meta name="theme-color" content="#211b16" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23211b16'/%3E%3Ctext x='32' y='43' font-family='Georgia,serif' font-size='32' text-anchor='middle' fill='%23c59b5f'%3EN%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Store",
+    "name": "MAISON NUR PARFUMS",
+    "description": "Онлайн магазин за луксозни арабски и нишови парфюми, безалкохолен мускус и подаръчни комплекти с доставка с Еконт в цяла България.",
+    "currenciesAccepted": "BGN, EUR",
+    "paymentAccepted": "Наложен платеж с Преглед и Тест",
+    "areaServed": "BG"
+  }
+  </script>
+</head>
+<body>
+  <!-- Top Announcement Strip -->
+  <div class="announcement-bar" role="region" aria-label="Информация за доставка и промоции">
+    <div class="announcement-inner">
+      <div class="announcement-items">
+        <span>Експресна доставка с Еконт за 24 ч. с Преглед и Тест</span>
+        <span class="announcement-sep hide-sm">•</span>
+        <span class="hide-sm">Безплатна доставка над 100 лв. (51.13 €) + Подарък тестер 2 ml</span>
+      </div>
+      <button type="button" id="apply-welcome-promo-btn" class="promo-copy-btn" title="Приложи код за 10% отстъпка">
+        Код -10%: NUR10 (Приложи)
+      </button>
+    </div>
+  </div>
+
+  <!-- Sticky Header -->
+  <header class="site-header" id="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand-logo" id="brand-home-link">
+        <span class="brand-wordmark">Maison Nur</span>
+        <span class="brand-sub">Haute Parfumerie &amp; Attar</span>
+      </a>
+
+      <nav class="primary-nav" aria-label="Основна навигация">
+        <a href="#catalog-section" class="nav-link" data-filter-jump="all" id="nav-all-link">Колекция</a>
+        <a href="#catalog-section" class="nav-link" data-filter-jump="attar" id="nav-attar-link">0% Алкохол Атар</a>
+        <a href="#consultant-section" class="nav-link" id="nav-consultant-link">Ароматен Консултант</a>
+        <a href="#catalog-section" class="nav-link" data-filter-jump="gift" id="nav-gifts-link">Подаръчни Кутии</a>
+        <a href="#reviews-section" class="nav-link" id="nav-reviews-link">Отзиви</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="favorites-filter-btn" aria-label="Любими аромати">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span class="btn-label-sm">Любими</span>
+          <span class="count-badge subtle" id="fav-count-badge">0</span>
+        </button>
+
+        <button type="button" class="icon-btn" id="my-orders-btn" aria-label="Моите поръчки и управление">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+          <span class="btn-label-sm">Поръчки</span>
+        </button>
+
+        <button type="button" class="icon-btn cart-trigger-btn" id="open-cart-btn" aria-label="Отвори количката">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+          <span>Количка</span>
+          <span class="count-badge" id="cart-count-badge">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Editorial Split Hero -->
+    <section class="hero-section">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <span class="eyebrow-label">Автентични Парфюмни Екстракти &amp; Чисти Масла</span>
+          <h1 class="hero-title">
+            Изкуството на трайния <em>ориенталски и нишов</em> аромат
+          </h1>
+          <p class="hero-lead">
+            Подбрана колекция от висококонцентрирани парфюмни екстракти (Extrait de Parfum) и 100% безалкохолни арабски мускуси и атари. Създадени да оставят благороден шлейф от сутрин до вечер, доставени до офис на Еконт с задължителен преглед и тест.
+          </p>
+          <div class="hero-cta-row">
+            <a href="#catalog-section" class="btn-primary" id="hero-explore-btn">
+              Разгледай колекцията
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </a>
+            <a href="#consultant-section" class="btn-secondary" id="hero-quiz-btn">
+              Избери аромат за 30 сек.
+            </a>
+          </div>
+
+          <div class="hero-metrics">
+            <div>
+              <div class="metric-value">28% – 40%</div>
+              <div class="metric-label">Чиста парфюмна концентрация (Extrait &amp; Чист Атар)</div>
+            </div>
+            <div>
+              <div class="metric-value">14 – 24 ч.</div>
+              <div class="metric-label">Реална трайност върху кожа и дни върху дрехи</div>
+            </div>
+            <div>
+              <div class="metric-value">Еконт 24 ч.</div>
+              <div class="metric-label">Наложен платеж с преглед и тест преди плащане</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-visual-wrap">
+          <div class="hero-image-frame">
+            <img src="images/hero-collection.jpg" alt="Колекция кристални флакони Maison Nur Parfums върху травертин с натурален уд и шафран" fetchpriority="high" />
+          </div>
+          <div class="hero-caption-card">
+            <div>
+              <div class="caption-kicker">Бестселър на сезона</div>
+              <div class="caption-name">Imperial Oud &amp; Saffron Extrait</div>
+            </div>
+            <button type="button" class="caption-link-btn" id="hero-featured-open-btn">
+              Виж нотките
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Guarantees Strip -->
+    <section class="guarantees-strip" aria-label="Гаранции за качество и доставка">
+      <div class="container guarantees-grid">
+        <div class="guarantee-item">
+          <div class="guarantee-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <div>
+            <h2 class="guarantee-title">100% Оригинален Произход</h2>
+            <p class="guarantee-desc">Директен внос на сертифицирани масла и нишови екстракти с партиден код.</p>
+          </div>
+        </div>
+
+        <div class="guarantee-item">
+          <div class="guarantee-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+          </div>
+          <div>
+            <h2 class="guarantee-title">Преглед &amp; Тест с Еконт</h2>
+            <p class="guarantee-desc">Отваряте и тествате аромата в офиса на Еконт преди да заплатите.</p>
+          </div>
+        </div>
+
+        <div class="guarantee-item">
+          <div class="guarantee-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+          </div>
+          <div>
+            <h2 class="guarantee-title">0% Алкохол Серия (Халал)</h2>
+            <p class="guarantee-desc">Специална линия чисти мускуси и атари без капка спирт — нежни към кожата.</p>
+          </div>
+        </div>
+
+        <div class="guarantee-item">
+          <div class="guarantee-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
+          </div>
+          <div>
+            <h2 class="guarantee-title">Подарък Мостра 2 ml</h2>
+            <p class="guarantee-desc">Към всяка поръчка избирате безплатен тестер на втори аромат в количката.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Product Catalog -->
+    <section class="catalog-section" id="catalog-section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="eyebrow-label">Бутиков Каталог</span>
+            <h2 class="section-title">Парфюмна Колекция &amp; Чисти Атари</h2>
+            <p class="section-subtitle">
+              Изберете желаната разфасовка (от 5 ml тестер до 100 ml флакон). Цените са показани едновременно в лева и евро по официалния фиксиран курс.
+            </p>
+          </div>
+          <button type="button" class="icon-btn" id="open-admin-product-btn">
+            + Добави парфюм (Админ)
+          </button>
+        </div>
+
+        <!-- Filters, Search & Sort -->
+        <div class="catalog-toolbar">
+          <div class="category-tabs" id="category-tabs" role="tablist" aria-label="Филтър по категория">
+            <button type="button" class="cat-tab is-active" data-cat="all" id="tab-cat-all">Всички</button>
+            <button type="button" class="cat-tab" data-cat="edp" id="tab-cat-edp">Нишови Парфюми</button>
+            <button type="button" class="cat-tab" data-cat="attar" id="tab-cat-attar">0% Алкохол Мускус &amp; Атар</button>
+            <button type="button" class="cat-tab" data-cat="men" id="tab-cat-men">Мъжки</button>
+            <button type="button" class="cat-tab" data-cat="women" id="tab-cat-women">Дамски</button>
+            <button type="button" class="cat-tab" data-cat="unisex" id="tab-cat-unisex">Унисекс</button>
+            <button type="button" class="cat-tab" data-cat="gift" id="tab-cat-gift">Подаръчни Кутии</button>
+          </div>
+
+          <div class="search-sort-controls">
+            <div class="search-input-wrap">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <label for="catalog-search-input" class="sr-only">Търси по име или нотка</label>
+              <input type="search" id="catalog-search-input" class="search-input" placeholder="Търси: уд, мускус, ванилия, роза..." />
+            </div>
+
+            <label for="catalog-sort-select" class="sr-only">Подреди по</label>
+            <select id="catalog-sort-select" class="sort-select">
+              <option value="featured">Най-търсени</option>
+              <option value="price-asc">Цена: ниска към висока</option>
+              <option value="price-desc">Цена: висока към ниска</option>
+              <option value="longevity">Най-висока трайност</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Dynamic Products Grid -->
+        <div class="products-grid" id="products-grid" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- Interactive Fragrance Consultant -->
+    <section class="consultant-section" id="consultant-section">
+      <div class="container consultant-grid">
+        <div>
+          <span class="eyebrow-label">Персонален Подбор</span>
+          <h2 class="consultant-title">Не сте сигурни кой аромат е Вашият?</h2>
+          <p class="consultant-desc">
+            Отговорете на три кратки въпроса за повода, предпочитаните нотки и желаната концентрация. Нашият парфюмен алгоритъм веднага ще избере най-подходящия флакон за Вашата кожа.
+          </p>
+          <p class="consultant-desc">
+            Всеки препоръчан аромат пристига с право на тест в офиса на Еконт и подарък 2 ml мостра на втори парфюм.
+          </p>
+        </div>
+
+        <div class="consultant-card">
+          <div class="quiz-group">
+            <p class="quiz-question">1. За какъв повод търсите аромат?</p>
+            <div class="quiz-options" id="quiz-occasion">
+              <button type="button" class="quiz-opt-btn is-selected" data-q="occasion" data-val="evening">Вечер &amp; Силно присъствие</button>
+              <button type="button" class="quiz-opt-btn" data-q="occasion" data-val="daily">Ежедневие &amp; Чистота</button>
+              <button type="button" class="quiz-opt-btn" data-q="occasion" data-val="sunnah">0% Алкохол / Джума &amp; Намаз</button>
+              <button type="button" class="quiz-opt-btn" data-q="occasion" data-val="gift">Луксозен подарък</button>
+            </div>
+          </div>
+
+          <div class="quiz-group">
+            <p class="quiz-question">2. Кои нотки Ви привличат най-много?</p>
+            <div class="quiz-options" id="quiz-family">
+              <button type="button" class="quiz-opt-btn is-selected" data-q="family" data-val="oud">Дървесен Уд &amp; Подправки</button>
+              <button type="button" class="quiz-opt-btn" data-q="family" data-val="musk">Чист Бял Мускус &amp; Памук</button>
+              <button type="button" class="quiz-opt-btn" data-q="family" data-val="vanilla">Топла Ванилия, Шафран &amp; Амбър</button>
+              <button type="button" class="quiz-opt-btn" data-q="family" data-val="rose">Кадифена Роза &amp; Смоли</button>
+              <button type="button" class="quiz-opt-btn" data-q="family" data-val="fresh">Свеж Бергамот &amp; Кедър</button>
+            </div>
+          </div>
+
+          <div class="quiz-group">
+            <p class="quiz-question">3. За кого е ароматът?</p>
+            <div class="quiz-options" id="quiz-gender">
+              <button type="button" class="quiz-opt-btn is-selected" data-q="gender" data-val="unisex">Унисекс</button>
+              <button type="button" class="quiz-opt-btn" data-q="gender" data-val="men">Мъжки</button>
+              <button type="button" class="quiz-opt-btn" data-q="gender" data-val="women">Дамски</button>
+            </div>
+          </div>
+
+          <div class="quiz-result-box" id="quiz-result-box">
+            <!-- Populated dynamically by app.js -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Customer Reviews -->
+    <section class="editorial-info-section" id="reviews-section">
+      <div class="container">
+        <span class="eyebrow-label">Клиентски Впечатления</span>
+        <h2 class="section-title">Над 1 400 доставени пратки в България</h2>
+
+        <div class="reviews-grid">
+          <article class="review-card">
+            <div class="review-stars" aria-label="5 от 5 звезди">★★★★★</div>
+            <p class="review-quote">
+              „Imperial Oud мирише като нишов парфюм за над 400 лв. Пръснах веднъж в офиса на Еконт при теста и якето ми все още ухае на третия ден. Изключителна опаковка!“
+            </p>
+            <div class="review-author">
+              <span>Мартин Георгиев • София</span>
+              <span class="verified-tag">Потвърдена поръчка</span>
+            </div>
+          </article>
+
+          <article class="review-card">
+            <div class="review-stars" aria-label="5 от 5 звезди">★★★★★</div>
+            <p class="review-quote">
+              „Белият мускус Тахара (12 ml) е най-чистият и нежен аромат, който съм ползвала. Напълно безалкохолен, само една капка след душ държи над 14 часа.“
+            </p>
+            <div class="review-author">
+              <span>Айше Мехмед • Варна</span>
+              <span class="verified-tag">Потвърдена поръчка</span>
+            </div>
+          </article>
+
+          <article class="review-card">
+            <div class="review-stars" aria-label="5 от 5 звезди">★★★★★</div>
+            <p class="review-quote">
+              „Взех кралската подаръчна кутия с 3 флакона за годишнината ни. Кутията с велур отвътре изглежда невероятно луксозно, а доставката до Пловдив дойде на следващата сутрин.“
+            </p>
+            <div class="review-author">
+              <span>Елена Николова • Пловдив</span>
+              <span class="verified-tag">Потвърдена поръчка</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="brand-wordmark" style="font-size:22px;margin-bottom:8px;">Maison Nur</div>
+          <p style="font-size:13.5px;margin:0 0 14px;max-width:320px;">
+            Онлайн бутик за висококонцентрирани арабски и нишови парфюми, 0% алкохолни мускуси и подаръчни комплекти.
+          </p>
+          <p style="font-size:12.5px;margin:0;color:var(--ink-primary);font-weight:600;">
+            Работно време за изпращане: Пон – Съб (поръчки до 16:30 ч. пътуват същия ден)
+          </p>
+        </div>
+
+        <div>
+          <h3 class="footer-heading">Категории</h3>
+          <ul class="footer-links">
+            <li><a href="#catalog-section" data-filter-jump="edp">Нишови Парфюми (Extrait)</a></li>
+            <li><a href="#catalog-section" data-filter-jump="attar">Безалкохолен Мускус &amp; Атар</a></li>
+            <li><a href="#catalog-section" data-filter-jump="men">Мъжки Аромати</a></li>
+            <li><a href="#catalog-section" data-filter-jump="women">Дамски Аромати</a></li>
+            <li><a href="#catalog-section" data-filter-jump="gift">Подаръчни Комплекти</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="footer-heading">Обслужване</h3>
+          <ul class="footer-links">
+            <li><button type="button" class="footer-link-btn" id="footer-orders-btn">Моите поръчки &amp; Статус</button></li>
+            <li><button type="button" class="footer-link-btn" id="footer-cart-btn">Количка &amp; Доставка с Еконт</button></li>
+            <li><a href="#consultant-section">Ароматен Консултант</a></li>
+            <li><button type="button" class="footer-link-btn" id="footer-admin-btn">Управление на каталога</button></li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="footer-heading">Доставка &amp; Плащане</h3>
+          <ul class="footer-links">
+            <li>До офис / Еконтомат: 5.90 лв. (3.02 €)</li>
+            <li>До личен адрес: 7.90 лв. (4.04 €)</li>
+            <li>Над 100 лв. (51.13 €): <strong>БЕЗПЛАТНА</strong></li>
+            <li>Плащане: Наложен платеж след Преглед &amp; Тест</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2026 MAISON NUR PARFUMS България. Всички права запазени.</span>
+        <span>Официален курс: 1 EUR = 1.95583 BGN</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Shared Backdrop -->
+  <div class="backdrop" id="global-backdrop"></div>
+
+  <!-- Slide-Over Shopping Cart & Econt Checkout Drawer -->
+  <aside class="cart-drawer" id="cart-drawer" aria-label="Количка и поръчка с Еконт">
+    <div class="drawer-header">
+      <h2 class="drawer-title">Вашата Количка</h2>
+      <button type="button" class="close-btn" id="close-cart-btn" aria-label="Затвори количката">✕</button>
+    </div>
+
+    <div class="shipping-bar-box" id="shipping-bar-box">
+      <div id="shipping-bar-text">Добавете продукти за безплатна доставка над 100 лв.</div>
+      <div class="shipping-progress-track">
+        <div class="shipping-progress-fill" id="shipping-progress-fill" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <div class="drawer-body" id="cart-drawer-body">
+      <div id="cart-items-container"></div>
+
+      <div id="cart-extras-and-checkout" style="display: none;">
+        <!-- Complimentary 2ml Sample Selector -->
+        <div class="free-sample-box">
+          <label for="free-sample-select" class="free-sample-label">
+            Подарък безплатна мостра (2 ml) към поръчката:
+          </label>
+          <select id="free-sample-select" class="form-select">
+            <option value="White Musk Tahara (0% алкохол)">White Musk Tahara — Бял Мускус (0% алкохол)</option>
+            <option value="Imperial Oud Extrait">Imperial Oud &amp; Saffron Extrait</option>
+            <option value="Velvet Rose & Amber">Velvet Rose &amp; Amber Damascena</option>
+            <option value="Golden Saffron Elixir">Golden Saffron &amp; Vanilla Elixir</option>
+            <option value="Emerald Bergamot & Cedar">Emerald Bergamot &amp; Atlas Cedar</option>
+          </select>
+        </div>
+
+        <!-- Promo Code Input -->
+        <div class="promo-row">
+          <label for="promo-code-input" class="sr-only">Промо код</label>
+          <input type="text" id="promo-code-input" class="form-input" placeholder="Промо код (напр. NUR10)" />
+          <button type="button" class="btn-secondary" id="apply-promo-btn" style="min-height:40px;padding:0 16px;">
+            Приложи
+          </button>
+        </div>
+
+        <!-- Econt Checkout Form -->
+        <form id="econt-checkout-form" class="econt-form-section" novalidate>
+          <div class="econt-heading">
+            <span>Бърза Поръчка с Еконт</span>
+            <span class="cod-badge">Преглед &amp; Тест</span>
+          </div>
+
+          <div class="delivery-methods" role="radiogroup" aria-label="Начин на доставка">
+            <button type="button" class="delivery-radio-card is-selected" data-delivery="econt_office" id="deliv-office-btn">
+              <span class="delivery-method-name">До офис на Еконт</span>
+              <span class="delivery-method-price" id="deliv-office-price-lbl">5.90 лв. (3.02 €) • 24 ч.</span>
+            </button>
+            <button type="button" class="delivery-radio-card" data-delivery="courier_address" id="deliv-address-btn">
+              <span class="delivery-method-name">До личен адрес</span>
+              <span class="delivery-method-price" id="deliv-address-price-lbl">7.90 лв. (4.04 €) • 24 ч.</span>
+            </button>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-row-2">
+              <div>
+                <label class="field-label" for="cust-name">Име и фамилия *</label>
+                <input type="text" id="cust-name" class="form-input" placeholder="Иван Петров" required />
+              </div>
+              <div>
+                <label class="field-label" for="cust-phone">Телефон за СМС от Еконт *</label>
+                <input type="tel" id="cust-phone" class="form-input" placeholder="0888 123 456" required />
+              </div>
+            </div>
+
+            <div>
+              <label class="field-label" for="cust-city">Град / Населено място *</label>
+              <input type="text" id="cust-city" class="form-input" list="bg-cities-list" placeholder="напр. София, Варна, Пловдив..." required />
+              <datalist id="bg-cities-list">
+                <option value="София"></option>
+                <option value="Пловдив"></option>
+                <option value="Варна"></option>
+                <option value="Бургас"></option>
+                <option value="Русе"></option>
+                <option value="Стара Загора"></option>
+                <option value="Плевен"></option>
+                <option value="Шумен"></option>
+                <option value="Кърджали"></option>
+                <option value="Разград"></option>
+                <option value="Благоевград"></option>
+                <option value="Велико Търново"></option>
+                <option value="Хасково"></option>
+                <option value="Добрич"></option>
+                <option value="Търговище"></option>
+                <option value="Смолян"></option>
+                <option value="Гоце Делчев"></option>
+                <option value="Сливен"></option>
+                <option value="Пазарджик"></option>
+                <option value="Асеновград"></option>
+              </datalist>
+            </div>
+
+            <div>
+              <label class="field-label" for="cust-office" id="cust-destination-label">Офис на Еконт / Еконтомат *</label>
+              <input type="text" id="cust-office" class="form-input" list="econt-offices-list" placeholder="напр. Офис Еконт Център / Еконтомат Кауфланд" required />
+              <datalist id="econt-offices-list">
+                <option value="Офис Еконт Център"></option>
+                <option value="Офис Еконт Младост"></option>
+                <option value="Офис Еконт Люлин"></option>
+                <option value="Офис Еконт Левски"></option>
+                <option value="Офис Еконт Чаталджа"></option>
+                <option value="Офис Еконт Кършияка"></option>
+                <option value="Офис Еконт Тракия"></option>
+                <option value="Офис Еконт Славейков"></option>
+                <option value="Еконтомат 24/7 Кауфланд"></option>
+                <option value="Еконтомат 24/7 Билла"></option>
+              </datalist>
+            </div>
+
+            <div>
+              <label class="field-label" for="cust-note">Бележка към поръчката (по избор)</label>
+              <input type="text" id="cust-note" class="form-input" placeholder="напр. Подаръчна опаковка с картичка..." />
+            </div>
+          </div>
+
+          <p id="checkout-error-msg" style="color:var(--crimson-error);font-size:12.5px;font-weight:700;margin:10px 0 0;display:none;"></p>
+        </form>
+      </div>
+    </div>
+
+    <div class="drawer-footer" id="cart-drawer-footer" style="display: none;">
+      <div class="totals-list">
+        <div class="totals-row">
+          <span>Междинна сума</span>
+          <span id="subtotal-display">0.00 лв. (0.00 €)</span>
+        </div>
+        <div class="totals-row" id="discount-row" style="display:none;color:var(--olive-success);font-weight:700;">
+          <span>Отстъпка (NUR10 -10%)</span>
+          <span id="discount-display">-0.00 лв.</span>
+        </div>
+        <div class="totals-row">
+          <span>Доставка с Еконт</span>
+          <span id="shipping-display">5.90 лв. (3.02 €)</span>
+        </div>
+        <div class="totals-row grand-total">
+          <span>Общо за плащане (Наложен платеж)</span>
+          <span id="grand-total-display">0.00 лв. (0.00 €)</span>
+        </div>
+      </div>
+
+      <button type="submit" form="econt-checkout-form" class="btn-primary full-width-btn" id="submit-econt-order-btn">
+        Завърши поръчката с Еконт (Преглед &amp; Тест)
+      </button>
+    </div>
+  </aside>
+
+  <!-- Center Modal (Quick View / Order Confirmation / My Orders / Store Admin) -->
+  <div class="modal-wrap" id="center-modal-wrap" role="dialog" aria-modal="true" aria-labelledby="modal-aria-title">
+    <div class="modal-dialog" id="center-modal-dialog">
+      <!-- Populated dynamically by app.js -->
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
