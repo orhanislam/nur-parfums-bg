@@ -698,6 +698,14 @@
   }
 
   async function adminLogin(password, rememberMe = true) {
+    if (!subtle) {
+      if (global.location && global.location.protocol === "http:" && global.location.hostname !== "localhost" && global.location.hostname !== "127.0.0.1") {
+        global.location.href = `https://${global.location.host}${global.location.pathname}${global.location.search}`;
+      }
+      throw new Error(
+        "Криптираният вход изисква защитена връзка (https://). Изчакайте малко активирането на SSL сертификата за https://nurpazar.com/admin.html."
+      );
+    }
     const activeWrap = await resolveActiveWrappedKey();
     let unwrappedBuf;
     try {
