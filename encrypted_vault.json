@@ -1,0 +1,20 @@
+{
+  "version": 3,
+  "curve": "P-256",
+  "publicKeyRawB64": "BCgv84t1rVsOWNeiJrWtaxsby8ZK7zWo9xu3yxGVWeuVA4PTnZcW20Exgg2U9bH275VYB4ZwmdP/3IVX/Rw4Q70=",
+  "wrappedPrivateKey": {
+    "s": "djhJuCg+0VYl0yG1c6S/LA==",
+    "v": "9amrVyXL34X37QI4",
+    "i": 210000,
+    "c": "3YE/NPB+GnZkulQWrMVw2yC3VD43q20VGsW2gik6zzwPe+wxRUrm1xnItx3nAjVtGbOQJt2wpLL/hel/XvoXv7KP5LCvIpi0gBYJtGQefLE25Cn7BCxoVZUwQPNj9TVdtv/+vVKpCvkAhHRvVfmFxdsEBIzQdxCGE5WPgvTAs7R+HUJf+sXr2d9mTV2yK1tsjdYbp+BwhrEjfw==",
+    "d": 1,
+    "t": 1797182938468
+  },
+  "archivedEvents": [],
+  "statusHashes": {},
+  "publicCatalog": {
+    "customProducts": [],
+    "productOverrides": {},
+    "updatedAt": 0
+  }
+}
