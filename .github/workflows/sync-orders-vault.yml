@@ -17,88 +17,116 @@ jobs:
         with:
           ref: orders-vault
 
-      - name: Merge encrypted relay envelopes into permanent vault
+      - name: Merge chunked ECDH P-256 encrypted envelopes into permanent vault
         run: |
           python3 - << 'PY'
-          import json, time, urllib.request
+          import json, urllib.request
           from pathlib import Path
 
-          EVENTS_ID = "ff808181a2289a8e01a2706c95ae2782"
-          CATALOG_ID = "ff808181a2289a8e01a2706c97022783"
+          EVENTS_IDX_ID = "ff808181a2289a8e01a270735e852804"
+          CATALOG_IDX_ID = "ff808181a2289a8e01a270735fda2805"
           BASE_URL = "https://api.restful-api.dev/objects"
 
           vault_path = Path("encrypted_vault.json")
           vault = json.loads(vault_path.read_text(encoding="utf-8"))
-
           changed = False
+          cache = {}
 
-          def get_json(url):
-              req = urllib.request.Request(url, headers={"User-Agent": "nur-butik-vault-compactor"})
+          def get_obj_data(oid):
+              if oid in cache:
+                  return cache[oid]
+              req = urllib.request.Request(f"{BASE_URL}/{oid}", headers={"User-Agent": "nur-vault-compactor"})
               with urllib.request.urlopen(req, timeout=15) as r:
-                  return json.loads(r.read().decode("utf-8"))
+                  data = (json.loads(r.read().decode("utf-8")) or {}).get("data")
+                  cache[oid] = data
+                  return data
 
-          def put_json(url, payload):
+          def put_obj_data(oid, name, data):
               req = urllib.request.Request(
-                  url,
-                  data=json.dumps(payload).encode("utf-8"),
+                  f"{BASE_URL}/{oid}",
+                  data=json.dumps({"name": name, "data": data}).encode("utf-8"),
                   method="PUT",
-                  headers={"Content-Type": "application/json", "User-Agent": "nur-butik-vault-compactor"},
+                  headers={"Content-Type": "application/json", "User-Agent": "nur-vault-compactor"},
               )
               with urllib.request.urlopen(req, timeout=15) as r:
                   return json.loads(r.read().decode("utf-8"))
 
-          # 1. Sync encrypted order envelopes, password re-keys, and status lookup hashes
-          try:
-              ev_obj = get_json(f"{BASE_URL}/{EVENTS_ID}")
-              data = (ev_obj or {}).get("data") or {}
+          def read_chunked(head_id):
+              cur = head_id
+              buf = ""
+              steps = 0
+              while cur and steps < 120:
+                  steps += 1
+                  node = get_obj_data(cur)
+                  if not node or "c" not in node:
+                      break
+                  buf += node["c"]
+                  cur = node.get("n") or ""
+              return json.loads(buf) if buf else None
 
-              relay_wrap = data.get("wrappedPrivateKey")
-              cur_wrap = vault.get("wrappedPrivateKey") or {}
-              if relay_wrap and int(relay_wrap.get("updatedAtMs", 0)) > int(cur_wrap.get("updatedAtMs", 0)):
-                  vault["wrappedPrivateKey"] = relay_wrap
+          try:
+              root = get_obj_data(EVENTS_IDX_ID) or {}
+              relay_w = root.get("w")
+              cur_w = vault.get("wrappedPrivateKey") or {}
+              if relay_w and int(relay_w.get("t", 0)) > int(cur_w.get("t", 0)):
+                  vault["wrappedPrivateKey"] = relay_w
                   changed = True
+
+              page = root
+              depth = 0
+              ev_lists, st_lists = [], []
+              while page and depth < 30:
+                  depth += 1
+                  if isinstance(page.get("e"), list):
+                      ev_lists.insert(0, page["e"])
+                  if isinstance(page.get("s"), list):
+                      st_lists.insert(0, page["s"])
+                  nxt_p = page.get("p")
+                  page = get_obj_data(nxt_p) if nxt_p else None
 
               existing_ids = {e.get("id") for e in vault.get("archivedEvents", []) if isinstance(e, dict)}
-              relay_events = data.get("events") or []
-              for env in relay_events:
-                  if isinstance(env, dict) and env.get("id") and env["id"] not in existing_ids:
-                      vault.setdefault("archivedEvents", []).append(env)
-                      existing_ids.add(env["id"])
-                      changed = True
+              for lst in ev_lists:
+                  for hid in lst:
+                      env = read_chunked(hid)
+                      if isinstance(env, dict) and env.get("id") and env["id"] not in existing_ids:
+                          vault.setdefault("archivedEvents", []).append(env)
+                          existing_ids.add(env["id"])
+                          changed = True
 
-              relay_hashes = data.get("statusHashes") or {}
               vault_hashes = vault.setdefault("statusHashes", {})
-              for k, v in relay_hashes.items():
-                  if vault_hashes.get(k) != v:
-                      vault_hashes[k] = v
-                      changed = True
+              for lst in st_lists:
+                  for hid in lst:
+                      entry = read_chunked(hid)
+                      if isinstance(entry, dict) and entry.get("h") and entry.get("v"):
+                          if vault_hashes.get(entry["h"]) != entry["v"]:
+                              vault_hashes[entry["h"]] = entry["v"]
+                              changed = True
 
-              # Prune relay events older than 48h that are already safely archived in GitHub
-              cutoff_ms = int((time.time() - 48 * 3600) * 1000)
-              kept_events = [
-                  e for e in relay_events
-                  if int(e.get("ts", 0)) >= cutoff_ms or e.get("id") not in existing_ids
-              ]
-              if len(kept_events) != len(relay_events):
-                  data["events"] = kept_events
-                  put_json(f"{BASE_URL}/{EVENTS_ID}", {"name": "nur_butik_e2ee_events_v1", "data": data})
+              # Reset root index queues once safely archived into GitHub orders-vault
+              if root.get("e") or root.get("s") or root.get("p"):
+                  put_obj_data(EVENTS_IDX_ID, "nur_e2ee_idx_v2", {
+                      "w": root.get("w"),
+                      "e": [],
+                      "s": [],
+                      "p": None,
+                  })
           except Exception as exc:
-              print("Events relay check skipped:", exc)
+              print("Events index sync skipped:", exc)
 
-          # 2. Sync public catalog additions & stock overrides
           try:
-              cat_obj = get_json(f"{BASE_URL}/{CATALOG_ID}")
-              cat_data = (cat_obj or {}).get("data") or {}
+              cat_ptr = get_obj_data(CATALOG_IDX_ID) or {}
               cur_cat = vault.get("publicCatalog") or {}
-              if int(cat_data.get("updatedAt", 0)) > int(cur_cat.get("updatedAt", 0)):
-                  vault["publicCatalog"] = {
-                      "customProducts": cat_data.get("customProducts", []),
-                      "productOverrides": cat_data.get("productOverrides", {}),
-                      "updatedAt": int(cat_data.get("updatedAt", 0)),
-                  }
-                  changed = True
+              if cat_ptr.get("h") and int(cat_ptr.get("t", 0)) > int(cur_cat.get("updatedAt", 0)):
+                  cat_payload = read_chunked(cat_ptr["h"])
+                  if isinstance(cat_payload, dict):
+                      vault["publicCatalog"] = {
+                          "customProducts": cat_payload.get("customProducts", []),
+                          "productOverrides": cat_payload.get("productOverrides", {}),
+                          "updatedAt": int(cat_ptr["t"]),
+                      }
+                      changed = True
           except Exception as exc:
-              print("Catalog relay check skipped:", exc)
+              print("Catalog index sync skipped:", exc)
 
           if changed:
               vault["archivedEvents"] = sorted(
@@ -106,9 +134,9 @@ jobs:
                   key=lambda x: int(x.get("ts", 0)),
               )
               vault_path.write_text(json.dumps(vault, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-              print("Updated encrypted_vault.json with new encrypted records.")
+              print("Updated encrypted_vault.json successfully.")
           else:
-              print("No new encrypted records to compact.")
+              print("No changes to compact.")
           PY
 
       - name: Commit updated encrypted_vault.json if changed

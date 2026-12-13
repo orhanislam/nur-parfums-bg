@@ -1,43 +1,42 @@
 /* ==========================================================================
-   НУР БУТИК — End-to-End Encrypted (E2EE) Serverless Order & Admin Cloud Sync
+   НУР БУТИК — End-to-End Encrypted (ECDH P-256 + AES-256-GCM) Cloud Order Sync
    --------------------------------------------------------------------------
-   • Customer orders are encrypted in the browser with RSA-2048-OAEP + AES-256-GCM
+   • Customer orders are encrypted in the browser with ECDH P-256 + AES-256-GCM
      using the Boutique's Public Key before transmission (zero plaintext PII).
    • Only the Admin Password can unwrap (PBKDF2-SHA256 210k + AES-256-GCM)
-     the RSA-2048 Private Key to decrypt customer orders in admin.html.
-   • Dual-Layer Persistence:
-       1. Instant Cloud Relay + Live SSE push (< 150ms across all devices)
-       2. Permanent GitHub CDN Vault (orders-vault/encrypted_vault.json)
+     the P-256 Private Key to decrypt customer orders in admin.html.
+   • Chunk-safe linked-page cloud storage (< 685 bytes per object) + Live SSE
+     + Permanent GitHub CDN Vault (orders-vault/encrypted_vault.json).
    ========================================================================== */
 
 (function (global) {
   "use strict";
 
   const BGN_PER_EUR = 1.95583;
+  const CHUNK_MAX_CHARS = 580;
 
   const CLOUD_CONFIG = {
     vaultCdnUrl:
       "https://raw.githubusercontent.com/orhanislam/nur-parfums-bg/orders-vault/encrypted_vault.json",
     relayBaseUrl: "https://api.restful-api.dev/objects",
-    eventsRelayId: "ff808181a2289a8e01a2706c95ae2782",
-    catalogRelayId: "ff808181a2289a8e01a2706c97022783",
+    eventsIndexId: "ff808181a2289a8e01a270735e852804",
+    catalogIndexId: "ff808181a2289a8e01a270735fda2805",
     sseTopic: "nur_butik_live_8e04cba273a824f9f06461f7db66",
     pushAlertTopic: "nur_butik_orders_ring_73a824f9f064",
-    publicKeySpkiB64:
-      "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqGXMkH168aTT5sU2o9u/EtU5JOTdEbBqyNTvdI9LI1fYOu7x4chUsg0XOGx9Z67b8KO+ak0k3fAUufOhGP8O1oTNSrgXnya9I/C4GMOnG8xP3V1FmQR+Qt1xEwEmPeVvQhwr4WI+Oh7jzlPfgXfAp2P4D3U6d90vWt7mh2GRvTjmHuK2UOwfz05982dBHX1EahmDLxRVkTD+6eEA1lajrQqc7EGii/N+x+bdUFJ+oAfnULCVeVj/Qt9Q0v6Mom6/NBpJwOE3b3x46Tikgk3/O2e303j/kwTOEWPsNUIFrjEJKf0ZLrgvVqN+K6P/usYT0aw2XfIqPcuTbe8BIcZNgwIDAQAB",
+    publicKeyRawB64:
+      "BCgv84t1rVsOWNeiJrWtaxsby8ZK7zWo9xu3yxGVWeuVA4PTnZcW20Exgg2U9bH275VYB4ZwmdP/3IVX/Rw4Q70=",
     fallbackWrappedPrivateKey: {
-      saltB64: "2pcWru7QnO45pGgiszEyyA==",
-      ivB64: "/0bapVKut7IOH8J8",
-      iterations: 210000,
-      ctB64:
-        "UhcBJR4hLiUsnAbFm0IJP0PAZ7e4CdoDtcpJW9ZWvf7quAisn4/qctx69ioJcGgpbcQniX2Fdb3Xl/KZ/iIC+1jUZvRU13Nkf/NCAVaI/Be9xAYRCC7tMaL9HaPKaKjkzUoy5G9hBHc/DozXI+eXucHUlyyJeBYxxEbgcW+Ctd0TTra6Q9JmSSVpd+NrASJ8YmxVpgx9uY9ePVmR3RlUSOnbHIuWNM0FVXJ6/QHEbMAcGMOwdq/796iUhYBpu7KwwSAL502OpDb7u8uFulskyM4PiUjW22pTgw5F4tVo/9qAbBgfBZmkHk3xB8H9gANIZBSu3Z3fQeS/FjlCw7hyTyi4znIGjrwoJX3RQBaM4WrHmlqC3ERXERl8yeVNHU0Wjpma2CcCteCiV0HzO+W6WEvjCsuIEN/l/2BfI/yvEE4S2CgonfYIyRV3z6RP51c+A1YhQp0Oa0ZTaqzL9O1e3KG94srrwX5+162XJfA99Bda5lV8ve5SloS3Ls6opiK1DKb2XyjJ+4UtEH//SsQQUOJ/uLvJpz2CGJWUCPlQxHThPU+MoKbu/zR5aCEhn9Q1yoq8UW2956rW6hcqrT4pE0q1Q6CGQPXd9muceyo2e29mZpcO6l+bZWkZjue7dPErZhD50EjOuOy3kWO8CVxzgCxOXu+NG5wS1RcUnLbIKpsNowzjFZRWh/Kh2tsVR+dIIqDnekARO6houAsB+k1BZQkqI3hcfoedyYgOav30eLvGMHub5yF151UENygxk3AivKvbV8WtT+21yYfmijmzM/+NqsvTu1X28ZKYAogbk/8Y84O2aNxmuDE2cfgn33syF1jYpNTLgwsbb8tuzLN9fYyinO1xbT9laQMnDcAf7QcMWtLB4YL05shAkVuNI00Hk7MuOII0nGIjDUJfo91PF8qo/lHZFhTYoQQCVTPYWBIqGBahY4fyO7NJ/EbI2JbYZvq3iGQRgm+rEJPdeljoqxlqqhu+4dbkvw3FaAoLPuQsSDoYRoVe+O5V1X41yKdkbsVnC3z4cgVlPlTh9alRtQmMXvTV+7VDrmpCfg2Y49B6HH/o08lUYBiqjeaRgUjXsYSg7HeMPKgMpGXBNp0jNB1jMkqwXU33trBMK/mDs/fJIZTepyTS43qwPGQcKf31ZMNrRHmG/tX3/55gg39CO4OjbgB3+IrzoDJ9Xo9Govfg1JyOdorKLURNsnf76hPSf+uR6ephkIsrFcpH1CA+ntGTx73R6T20x/ez+ArRAYQD1ODm1rL6LLFgSbOAfz1U8RakSWxghkMY5m6zT5gXtoMXHhkJgONP7NIlAdEAPgpn6DKknLlUDLmEB3TVilnTO7sJRxoY26a/0xzeWHG/9CZeW4XuN/pu4X67QdAtjEtHsQTPdZen9+nSmmemw4q8b04UHHHz0IKhnIPdrj38a3U0jhZNfxhs5pJtJ6YZaf0FUaxL2cOS1KrXq1mn3xCheCAru5eLXRGArGc9WMmmJ+fxwqP1QjrmnwzY/znNMV4VWZHFcTZ/RCv08SnUL9jSlsUxMSntT/HQM/CVf/3wyp8dko2MI+Rwhx9oiXnmateZv7LeGUpNk5YG2phydamwhtiM5gtLHJlDX5dFH0BnpU9+j3lZYKgsZl5Vt+9QL5fV4A==",
-      isDefaultPassword: true,
-      updatedAtMs: 1797182494614,
+      s: "djhJuCg+0VYl0yG1c6S/LA==",
+      v: "9amrVyXL34X37QI4",
+      i: 210000,
+      c: "3YE/NPB+GnZkulQWrMVw2yC3VD43q20VGsW2gik6zzwPe+wxRUrm1xnItx3nAjVtGbOQJt2wpLL/hel/XvoXv7KP5LCvIpi0gBYJtGQefLE25Cn7BCxoVZUwQPNj9TVdtv/+vVKpCvkAhHRvVfmFxdsEBIzQdxCGE5WPgvTAs7R+HUJf+sXr2d9mTV2yK1tsjdYbp+BwhrEjfw==",
+      d: 1,
+      t: 1797182938468,
     },
   };
 
-  const ADMIN_SESSION_STORAGE = "nur_butik_e2ee_admin_session_v2";
-  const CATALOG_CACHE_KEY = "nur_butik_pub_cat_cache_v2";
+  const ADMIN_SESSION_STORAGE = "nur_butik_e2ee_admin_session_v3";
+  const CATALOG_CACHE_KEY = "nur_butik_pub_cat_cache_v3";
 
   const subtle = global.crypto && global.crypto.subtle;
 
@@ -47,9 +46,10 @@
   let unlockedKeyVersionMs = 0;
   let isUsingDefaultPassword = true;
   const memoryEnvelopes = new Map();
+  const blobObjectCache = new Map();
 
   /* ==========================================================================
-     Binary & Web Crypto Utilities
+     Binary & Web Crypto Utilities (ECDH P-256 + SHA-256 + AES-256-GCM)
      ========================================================================== */
 
   function bytesToB64(bytes) {
@@ -117,18 +117,17 @@
     const digits = String(phoneStr || "").replace(/\D/g, "");
     const last4 = digits.slice(-4);
     if (!normNum || last4.length < 4) return null;
-    return sha256Hex(`nur_status_v2:${normNum}:${last4}`);
+    return (await sha256Hex(`nur_st_v3:${normNum}:${last4}`)).slice(0, 28);
   }
 
   async function getPublicKey() {
     if (cachedPublicKey) return cachedPublicKey;
-    const spki = b64ToBytes(CLOUD_CONFIG.publicKeySpkiB64);
     cachedPublicKey = await subtle.importKey(
-      "spki",
-      spki,
-      { name: "RSA-OAEP", hash: "SHA-256" },
+      "raw",
+      b64ToBytes(CLOUD_CONFIG.publicKeyRawB64),
+      { name: "ECDH", namedCurve: "P-256" },
       false,
-      ["encrypt"]
+      []
     );
     return cachedPublicKey;
   }
@@ -155,30 +154,49 @@
     );
   }
 
+  async function deriveEcdhAesKey(privateKey, publicKey, usage) {
+    const sharedBits = await subtle.deriveBits(
+      { name: "ECDH", public: publicKey },
+      privateKey,
+      256
+    );
+    const keyHash = await subtle.digest("SHA-256", sharedBits);
+    return subtle.importKey("raw", keyHash, { name: "AES-GCM" }, false, [usage]);
+  }
+
   async function encryptEventEnvelope(eventPayload) {
-    const pubKey = await getPublicKey();
-    const aesKey = await subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"]);
-    const rawAes = await subtle.exportKey("raw", aesKey);
+    const recipientPub = await getPublicKey();
+    const ephPair = await subtle.generateKey(
+      { name: "ECDH", namedCurve: "P-256" },
+      true,
+      ["deriveBits"]
+    );
+    const ephPubRaw = await subtle.exportKey("raw", ephPair.publicKey);
+    const aesKey = await deriveEcdhAesKey(ephPair.privateKey, recipientPub, "encrypt");
     const iv = global.crypto.getRandomValues(new Uint8Array(12));
     const plainBytes = new TextEncoder().encode(JSON.stringify(eventPayload));
-
     const ctBuf = await subtle.encrypt({ name: "AES-GCM", iv }, aesKey, plainBytes);
-    const ekBuf = await subtle.encrypt({ name: "RSA-OAEP" }, pubKey, rawAes);
 
     return {
-      id: `ev_${Date.now()}_${randomHex(4)}`,
+      id: `ev_${Date.now()}_${randomHex(3)}`,
       ts: Date.now(),
-      kind: "e2ee",
-      ek: bytesToB64(ekBuf),
+      k: "p256",
+      epk: bytesToB64(ephPubRaw),
       iv: bytesToB64(iv),
       ct: bytesToB64(ctBuf),
     };
   }
 
   async function decryptEventEnvelope(privKey, env) {
-    if (!env || env.kind !== "e2ee" || !env.ek || !env.iv || !env.ct) return null;
-    const rawAes = await subtle.decrypt({ name: "RSA-OAEP" }, privKey, b64ToBytes(env.ek));
-    const aesKey = await subtle.importKey("raw", rawAes, { name: "AES-GCM" }, false, ["decrypt"]);
+    if (!env || env.k !== "p256" || !env.epk || !env.iv || !env.ct) return null;
+    const ephPub = await subtle.importKey(
+      "raw",
+      b64ToBytes(env.epk),
+      { name: "ECDH", namedCurve: "P-256" },
+      false,
+      []
+    );
+    const aesKey = await deriveEcdhAesKey(privKey, ephPub, "decrypt");
     const plainBuf = await subtle.decrypt(
       { name: "AES-GCM", iv: b64ToBytes(env.iv) },
       aesKey,
@@ -188,14 +206,121 @@
   }
 
   /* ==========================================================================
-     Cloud Storage Layers (GitHub CDN Vault + Instant Relay + Live SSE)
+     Chunked Linked-Object Cloud Storage (< 685 bytes per object always)
      ========================================================================== */
+
+  async function postRelayObj(name, data) {
+    const resp = await fetch(CLOUD_CONFIG.relayBaseUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, data }),
+    });
+    if (!resp.ok) throw new Error(`Cloud POST HTTP ${resp.status}`);
+    const obj = await resp.json();
+    blobObjectCache.set(obj.id, obj.data);
+    return obj.id;
+  }
+
+  async function getRelayObj(id, bypassCache = false) {
+    if (!bypassCache && blobObjectCache.has(id)) {
+      return blobObjectCache.get(id);
+    }
+    const resp = await fetch(`${CLOUD_CONFIG.relayBaseUrl}/${id}`, {
+      method: "GET",
+      cache: "no-store",
+    });
+    if (!resp.ok) throw new Error(`Cloud GET HTTP ${resp.status}`);
+    const obj = await resp.json();
+    if (bypassCache === false && obj && obj.data) {
+      blobObjectCache.set(obj.id, obj.data);
+    }
+    return obj ? obj.data : null;
+  }
+
+  async function getRelayObjsBatch(ids) {
+    const unique = Array.from(new Set((ids || []).filter(Boolean)));
+    const missing = unique.filter((id) => !blobObjectCache.has(id));
+    for (let i = 0; i < missing.length; i += 15) {
+      const slice = missing.slice(i, i + 15);
+      const qs = slice.map((id) => `id=${encodeURIComponent(id)}`).join("&");
+      const resp = await fetch(`${CLOUD_CONFIG.relayBaseUrl}?${qs}`, {
+        method: "GET",
+        cache: "no-store",
+      });
+      if (resp.ok) {
+        const arr = await resp.json();
+        if (Array.isArray(arr)) {
+          for (const item of arr) {
+            if (item && item.id && item.data) {
+              blobObjectCache.set(item.id, item.data);
+            }
+          }
+        }
+      }
+    }
+    return unique.map((id) => blobObjectCache.get(id) || null);
+  }
+
+  async function putRelayObj(id, name, data) {
+    const resp = await fetch(`${CLOUD_CONFIG.relayBaseUrl}/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, data }),
+    });
+    if (!resp.ok) throw new Error(`Cloud PUT HTTP ${resp.status}`);
+    return await resp.json();
+  }
+
+  async function storeChunkedJson(objPayload, tag = "nb_chk") {
+    const raw = JSON.stringify(objPayload);
+    const slices = [];
+    for (let pos = 0; pos < raw.length; pos += CHUNK_MAX_CHARS) {
+      slices.push(raw.slice(pos, pos + CHUNK_MAX_CHARS));
+    }
+    if (slices.length === 0) slices.push("{}");
+
+    let nextId = "";
+    for (let idx = slices.length - 1; idx >= 0; idx--) {
+      const data = nextId ? { c: slices[idx], n: nextId } : { c: slices[idx] };
+      nextId = await postRelayObj(tag, data);
+    }
+    return nextId;
+  }
+
+  async function readChunkedJsonMany(headIds) {
+    if (!Array.isArray(headIds) || headIds.length === 0) return [];
+    // Prefetch first layer in batch
+    await getRelayObjsBatch(headIds);
+
+    const results = [];
+    for (const headId of headIds) {
+      try {
+        let curId = headId;
+        let assembled = "";
+        let guard = 0;
+        while (curId && guard < 120) {
+          guard++;
+          const node = await getRelayObj(curId, false);
+          if (!node || typeof node.c !== "string") break;
+          assembled += node.c;
+          curId = node.n || "";
+        }
+        if (assembled) {
+          results.push(JSON.parse(assembled));
+        }
+      } catch {
+        // skip unreadable chunk
+      }
+    }
+    return results;
+  }
 
   async function fetchVaultArchive() {
     try {
-      const resp = await fetch(`${CLOUD_CONFIG.vaultCdnUrl}?t=${Math.floor(Date.now() / 30000)}`, {
-        cache: "no-store",
-      });
+      const resp = await fetch(
+        `${CLOUD_CONFIG.vaultCdnUrl}?t=${Math.floor(Date.now() / 30000)}`,
+        { cache: "no-store" }
+      );
       if (!resp.ok) return null;
       return await resp.json();
     } catch {
@@ -203,67 +328,84 @@
     }
   }
 
-  async function fetchRelayObject(objectId) {
-    const resp = await fetch(`${CLOUD_CONFIG.relayBaseUrl}/${objectId}`, {
-      method: "GET",
-      cache: "no-store",
-    });
-    if (!resp.ok) {
-      throw new Error(`Relay HTTP ${resp.status}`);
-    }
-    return await resp.json();
-  }
-
-  async function putRelayObject(objectId, name, dataObj) {
-    const resp = await fetch(`${CLOUD_CONFIG.relayBaseUrl}/${objectId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, data: dataObj }),
-    });
-    if (!resp.ok) {
-      throw new Error(`Relay PUT HTTP ${resp.status}`);
-    }
-    return await resp.json();
-  }
-
-  async function mutateEventsRelay(mutatorFn) {
+  async function mutateEventsIndex(mutatorFn) {
     let lastErr = null;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        let currentData = {
-          wrappedPrivateKey: null,
-          events: [],
-          statusHashes: {},
-        };
+        let cur = { w: null, e: [], s: [], p: null };
         try {
-          const obj = await fetchRelayObject(CLOUD_CONFIG.eventsRelayId);
-          if (obj && obj.data && typeof obj.data === "object") {
-            currentData = {
-              wrappedPrivateKey: obj.data.wrappedPrivateKey || null,
-              events: Array.isArray(obj.data.events) ? obj.data.events : [],
-              statusHashes:
-                obj.data.statusHashes && typeof obj.data.statusHashes === "object"
-                  ? obj.data.statusHashes
-                  : {},
+          const data = await getRelayObj(CLOUD_CONFIG.eventsIndexId, true);
+          if (data && typeof data === "object") {
+            cur = {
+              w: data.w || null,
+              e: Array.isArray(data.e) ? [...data.e] : [],
+              s: Array.isArray(data.s) ? [...data.s] : [],
+              p: data.p || null,
             };
           }
         } catch {
-          // Initialize clean data if first read fails
+          // fresh index
         }
 
-        const nextData = await mutatorFn(currentData);
-        await putRelayObject(
-          CLOUD_CONFIG.eventsRelayId,
-          "nur_butik_e2ee_events_v1",
-          nextData
-        );
-        return nextData;
+        let next = await mutatorFn(cur);
+
+        // Keep Root Index strictly < 680 bytes by rolling overflow IDs into an immutable linked page
+        if (next.e.length > 5 || next.s.length > 4) {
+          const overflowPageId = await postRelayObj("nb_pg", {
+            e: next.e.slice(0, Math.max(0, next.e.length - 2)),
+            s: next.s.slice(0, Math.max(0, next.s.length - 2)),
+            p: next.p || null,
+          });
+          next = {
+            w: next.w,
+            e: next.e.slice(-2),
+            s: next.s.slice(-2),
+            p: overflowPageId,
+          };
+        }
+
+        await putRelayObj(CLOUD_CONFIG.eventsIndexId, "nur_e2ee_idx_v2", next);
+        return next;
       } catch (err) {
         lastErr = err;
-        await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+        await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
       }
     }
-    throw lastErr || new Error("Временна грешка при запис в облака.");
+    throw lastErr || new Error("Грешка при синхронизация с облака.");
+  }
+
+  async function collectAllRelayIds() {
+    const eventHeadIds = [];
+    const statusHeadIds = [];
+    let relayWrappedKey = null;
+
+    const root = await getRelayObj(CLOUD_CONFIG.eventsIndexId, true);
+    if (!root) return { relayWrappedKey: null, eventHeadIds: [], statusHeadIds: [] };
+    relayWrappedKey = root.w || null;
+
+    let page = root;
+    let depth = 0;
+    const pageEventLists = [];
+    const pageStatusLists = [];
+
+    while (page && depth < 30) {
+      depth++;
+      if (Array.isArray(page.e)) pageEventLists.unshift(page.e);
+      if (Array.isArray(page.s)) pageStatusLists.unshift(page.s);
+      if (page.p) {
+        try {
+          page = await getRelayObj(page.p, false);
+        } catch {
+          break;
+        }
+      } else {
+        break;
+      }
+    }
+
+    for (const arr of pageEventLists) eventHeadIds.push(...arr);
+    for (const arr of pageStatusLists) statusHeadIds.push(...arr);
+    return { relayWrappedKey, eventHeadIds, statusHeadIds };
   }
 
   function broadcastLiveSse(envelope) {
@@ -276,7 +418,7 @@
         }),
       }).catch(() => {});
     } catch {
-      // Non-critical live push
+      // non-blocking
     }
   }
 
@@ -295,28 +437,27 @@
         }),
       }).catch(() => {});
     } catch {
-      // Optional push notification
+      // non-blocking
     }
   }
 
-  async function resolveActiveWrappedKey(vaultOpt, relayOpt) {
+  async function resolveActiveWrappedKey(vaultOpt, relayWrappedOpt) {
     const candidates = [CLOUD_CONFIG.fallbackWrappedPrivateKey];
     const vault = vaultOpt !== undefined ? vaultOpt : await fetchVaultArchive();
-    if (vault && vault.wrappedPrivateKey && vault.wrappedPrivateKey.ctB64) {
+    if (vault && vault.wrappedPrivateKey && vault.wrappedPrivateKey.c) {
       candidates.push(vault.wrappedPrivateKey);
     }
-    try {
-      const relay =
-        relayOpt !== undefined
-          ? relayOpt
-          : (await fetchRelayObject(CLOUD_CONFIG.eventsRelayId)).data;
-      if (relay && relay.wrappedPrivateKey && relay.wrappedPrivateKey.ctB64) {
-        candidates.push(relay.wrappedPrivateKey);
+    if (relayWrappedOpt !== undefined) {
+      if (relayWrappedOpt && relayWrappedOpt.c) candidates.push(relayWrappedOpt);
+    } else {
+      try {
+        const root = await getRelayObj(CLOUD_CONFIG.eventsIndexId, true);
+        if (root && root.w && root.w.c) candidates.push(root.w);
+      } catch {
+        // fallback to vault
       }
-    } catch {
-      // Relay optional if vault reachable
     }
-    candidates.sort((a, b) => Number(b.updatedAtMs || 0) - Number(a.updatedAtMs || 0));
+    candidates.sort((a, b) => Number(b.t || 0) - Number(a.t || 0));
     return candidates[0];
   }
 
@@ -335,7 +476,7 @@
           }
         }
       } catch {
-        // ignore cache error
+        // ignore
       }
     }
 
@@ -353,22 +494,21 @@
     }
 
     try {
-      const catRelay = await fetchRelayObject(CLOUD_CONFIG.catalogRelayId);
-      if (
-        catRelay &&
-        catRelay.data &&
-        Number(catRelay.data.updatedAt || 0) >= bestCatalog.updatedAt
-      ) {
-        bestCatalog = {
-          customProducts: Array.isArray(catRelay.data.customProducts)
-            ? catRelay.data.customProducts
-            : [],
-          productOverrides: catRelay.data.productOverrides || {},
-          updatedAt: Number(catRelay.data.updatedAt || 0),
-        };
+      const catPtr = await getRelayObj(CLOUD_CONFIG.catalogIndexId, true);
+      if (catPtr && catPtr.h && Number(catPtr.t || 0) >= bestCatalog.updatedAt) {
+        const decoded = await readChunkedJsonMany([catPtr.h]);
+        if (decoded[0]) {
+          bestCatalog = {
+            customProducts: Array.isArray(decoded[0].customProducts)
+              ? decoded[0].customProducts
+              : [],
+            productOverrides: decoded[0].productOverrides || {},
+            updatedAt: Number(catPtr.t || 0),
+          };
+        }
       }
     } catch {
-      // Fallback to GitHub CDN vault catalog
+      // use GitHub CDN vault fallback
     }
 
     try {
@@ -391,7 +531,7 @@
   async function createCustomerOrder(payload, source = "storefront") {
     const items = (payload.items || []).map((item) => {
       let img = String(item.image || "");
-      if (img.startsWith("data:") && img.length > 25000) {
+      if (img.startsWith("data:") && img.length > 20000) {
         img = "images/choco-musk.jpg?v=3";
       }
       return {
@@ -448,22 +588,31 @@
     });
     memoryEnvelopes.set(envelope.id, envelope);
 
-    const statusHash = await getOrderLookupHash(orderNumber, orderObj.customer.phone);
+    const envHeadId = await storeChunkedJson(envelope, "nb_ev");
 
-    await mutateEventsRelay((cur) => {
-      const exists = cur.events.some((e) => e.id === envelope.id);
-      if (!exists) cur.events.push(envelope);
-      if (statusHash) {
-        cur.statusHashes[statusHash] = {
-          orderNumber,
-          createdAt,
-          status: "new",
-          courier: orderObj.courier,
-          trackingNumber: "",
-          subtotalEur,
-          items: items.map((i) => ({ name: i.name, qty: i.qty, priceEur: i.priceEur })),
-        };
-      }
+    let statusHeadId = null;
+    const statusHash = await getOrderLookupHash(orderNumber, orderObj.customer.phone);
+    if (statusHash) {
+      statusHeadId = await storeChunkedJson(
+        {
+          h: statusHash,
+          v: {
+            orderNumber,
+            createdAt,
+            status: "new",
+            courier: orderObj.courier,
+            trackingNumber: "",
+            subtotalEur,
+            items: items.map((i) => ({ name: i.name, qty: i.qty, priceEur: i.priceEur })),
+          },
+        },
+        "nb_st"
+      );
+    }
+
+    await mutateEventsIndex((cur) => {
+      cur.e.push(envHeadId);
+      if (statusHeadId) cur.s.push(statusHeadId);
       return cur;
     });
 
@@ -483,13 +632,17 @@
     if (vault && vault.statusHashes) {
       Object.assign(mergedHashes, vault.statusHashes);
     }
+
     try {
-      const relay = await fetchRelayObject(CLOUD_CONFIG.eventsRelayId);
-      if (relay && relay.data && relay.data.statusHashes) {
-        Object.assign(mergedHashes, relay.data.statusHashes);
+      const { statusHeadIds } = await collectAllRelayIds();
+      const statusEntries = await readChunkedJsonMany(statusHeadIds);
+      for (const entry of statusEntries) {
+        if (entry && entry.h && entry.v) {
+          mergedHashes[entry.h] = entry.v;
+        }
       }
     } catch {
-      // use vault fallback
+      // fallback to vault
     }
 
     const found = [];
@@ -520,25 +673,23 @@
       const activeWrap = await resolveActiveWrappedKey();
       if (
         saved.keyVersionMs &&
-        activeWrap.updatedAtMs &&
-        Number(saved.keyVersionMs) < Number(activeWrap.updatedAtMs)
+        activeWrap.t &&
+        Number(saved.keyVersionMs) < Number(activeWrap.t)
       ) {
-        // Password was changed after this session was created -> invalidate!
         adminLogout();
         return false;
       }
 
-      const pkcs8Bytes = b64ToBytes(saved.pkcs8B64);
       unlockedPrivateKey = await subtle.importKey(
         "pkcs8",
-        pkcs8Bytes,
-        { name: "RSA-OAEP", hash: "SHA-256" },
+        b64ToBytes(saved.pkcs8B64),
+        { name: "ECDH", namedCurve: "P-256" },
         false,
-        ["decrypt"]
+        ["deriveBits"]
       );
       unlockedPkcs8B64 = saved.pkcs8B64;
-      unlockedKeyVersionMs = Number(activeWrap.updatedAtMs || saved.keyVersionMs || 0);
-      isUsingDefaultPassword = Boolean(activeWrap.isDefaultPassword);
+      unlockedKeyVersionMs = Number(activeWrap.t || saved.keyVersionMs || 0);
+      isUsingDefaultPassword = Boolean(activeWrap.d);
       return true;
     } catch {
       adminLogout();
@@ -552,13 +703,13 @@
     try {
       const wrapKey = await deriveWrappingKey(
         password,
-        b64ToBytes(activeWrap.saltB64),
-        activeWrap.iterations
+        b64ToBytes(activeWrap.s),
+        activeWrap.i
       );
       unwrappedBuf = await subtle.decrypt(
-        { name: "AES-GCM", iv: b64ToBytes(activeWrap.ivB64) },
+        { name: "AES-GCM", iv: b64ToBytes(activeWrap.v) },
         wrapKey,
-        b64ToBytes(activeWrap.ctB64)
+        b64ToBytes(activeWrap.c)
       );
     } catch {
       throw new Error("Грешна админ парола.");
@@ -567,13 +718,13 @@
     unlockedPrivateKey = await subtle.importKey(
       "pkcs8",
       unwrappedBuf,
-      { name: "RSA-OAEP", hash: "SHA-256" },
+      { name: "ECDH", namedCurve: "P-256" },
       false,
-      ["decrypt"]
+      ["deriveBits"]
     );
     unlockedPkcs8B64 = bytesToB64(unwrappedBuf);
-    unlockedKeyVersionMs = Number(activeWrap.updatedAtMs || Date.now());
-    isUsingDefaultPassword = Boolean(activeWrap.isDefaultPassword);
+    unlockedKeyVersionMs = Number(activeWrap.t || Date.now());
+    isUsingDefaultPassword = Boolean(activeWrap.d);
 
     const sessionPayload = JSON.stringify({
       pkcs8B64: unlockedPkcs8B64,
@@ -655,32 +806,33 @@
       getPublicCatalog(true),
     ]);
 
-    let relayData = null;
+    let relayWrappedKey = null;
+    let relayEnvelopes = [];
     let relayError = null;
     try {
-      const relayObj = await fetchRelayObject(CLOUD_CONFIG.eventsRelayId);
-      relayData = relayObj ? relayObj.data : null;
+      const collected = await collectAllRelayIds();
+      relayWrappedKey = collected.relayWrappedKey;
+      relayEnvelopes = await readChunkedJsonMany(collected.eventHeadIds);
     } catch (err) {
       relayError = err.message;
     }
 
-    const activeWrap = await resolveActiveWrappedKey(vault, relayData);
+    const activeWrap = await resolveActiveWrappedKey(vault, relayWrappedKey);
     if (
       unlockedKeyVersionMs &&
-      activeWrap.updatedAtMs &&
-      Number(unlockedKeyVersionMs) < Number(activeWrap.updatedAtMs)
+      activeWrap.t &&
+      Number(unlockedKeyVersionMs) < Number(activeWrap.t)
     ) {
       adminLogout();
       throw new Error("Паролата беше променена. Моля, влезте с новата парола.");
     }
-    isUsingDefaultPassword = Boolean(activeWrap.isDefaultPassword);
+    isUsingDefaultPassword = Boolean(activeWrap.d);
 
-    // Deduplicate all encrypted envelopes across GitHub Archive + Cloud Relay + Live SSE Memory
     const envById = new Map();
     for (const e of (vault && vault.archivedEvents) || []) {
       if (e && e.id) envById.set(e.id, e);
     }
-    for (const e of (relayData && relayData.events) || []) {
+    for (const e of relayEnvelopes) {
       if (e && e.id) envById.set(e.id, e);
     }
     for (const [id, e] of memoryEnvelopes.entries()) {
@@ -717,7 +869,7 @@
           ordersMap.delete(ev.orderId);
         }
       } catch {
-        // Ignore corrupted or foreign envelopes
+        // skip undecryptable envelope
       }
     }
 
@@ -752,31 +904,39 @@
     });
     memoryEnvelopes.set(envelope.id, envelope);
 
-    let statusHash = null;
+    const envHeadId = await storeChunkedJson(envelope, "nb_ev");
+
+    let statusHeadId = null;
     if (existingOrder && existingOrder.orderNumber) {
       const ph = patch.customerPhone || existingOrder.customer?.phone || "";
-      statusHash = await getOrderLookupHash(existingOrder.orderNumber, ph);
+      const statusHash = await getOrderLookupHash(existingOrder.orderNumber, ph);
+      if (statusHash) {
+        statusHeadId = await storeChunkedJson(
+          {
+            h: statusHash,
+            v: {
+              orderNumber: existingOrder.orderNumber,
+              createdAt: existingOrder.createdAt,
+              status: patch.status ?? existingOrder.status ?? "new",
+              courier: patch.courier ?? existingOrder.courier ?? "econt",
+              trackingNumber:
+                patch.trackingNumber ?? existingOrder.trackingNumber ?? "",
+              subtotalEur: existingOrder.subtotalEur,
+              items: (existingOrder.items || []).map((i) => ({
+                name: i.name,
+                qty: i.qty,
+                priceEur: i.priceEur,
+              })),
+            },
+          },
+          "nb_st"
+        );
+      }
     }
 
-    await mutateEventsRelay((cur) => {
-      cur.events.push(envelope);
-      if (statusHash && existingOrder) {
-        const prev = cur.statusHashes[statusHash] || {};
-        cur.statusHashes[statusHash] = {
-          orderNumber: existingOrder.orderNumber,
-          createdAt: existingOrder.createdAt,
-          status: patch.status ?? prev.status ?? existingOrder.status ?? "new",
-          courier: patch.courier ?? prev.courier ?? existingOrder.courier ?? "econt",
-          trackingNumber:
-            patch.trackingNumber ?? prev.trackingNumber ?? existingOrder.trackingNumber ?? "",
-          subtotalEur: existingOrder.subtotalEur,
-          items: (existingOrder.items || []).map((i) => ({
-            name: i.name,
-            qty: i.qty,
-            priceEur: i.priceEur,
-          })),
-        };
-      }
+    await mutateEventsIndex((cur) => {
+      cur.e.push(envHeadId);
+      if (statusHeadId) cur.s.push(statusHeadId);
       return cur;
     });
 
@@ -792,8 +952,9 @@
     });
     memoryEnvelopes.set(envelope.id, envelope);
 
-    await mutateEventsRelay((cur) => {
-      cur.events.push(envelope);
+    const envHeadId = await storeChunkedJson(envelope, "nb_ev");
+    await mutateEventsIndex((cur) => {
+      cur.e.push(envHeadId);
       return cur;
     });
 
@@ -809,11 +970,12 @@
     });
     next.updatedAt = Date.now();
 
-    await putRelayObject(
-      CLOUD_CONFIG.catalogRelayId,
-      "nur_butik_public_catalog_v1",
-      next
-    );
+    const headId = await storeChunkedJson(next, "nb_cat");
+    await putRelayObj(CLOUD_CONFIG.catalogIndexId, "nur_cat_idx_v2", {
+      h: headId,
+      t: next.updatedAt,
+    });
+
     try {
       sessionStorage.setItem(
         CATALOG_CACHE_KEY,
@@ -872,7 +1034,6 @@
         if (patch[k] !== undefined) cur[k] = patch[k];
       });
       cat.productOverrides[productId] = cur;
-
       cat.customProducts = cat.customProducts.map((cp) =>
         cp.id === productId ? { ...cp, ...patch } : cp
       );
@@ -913,24 +1074,22 @@
       throw new Error("Новата парола трябва да бъде поне 6 символа.");
     }
 
-    // Verify currentPassword against active wrapped key
     const activeWrap = await resolveActiveWrappedKey();
     try {
       const curKey = await deriveWrappingKey(
         currentPassword,
-        b64ToBytes(activeWrap.saltB64),
-        activeWrap.iterations
+        b64ToBytes(activeWrap.s),
+        activeWrap.i
       );
       await subtle.decrypt(
-        { name: "AES-GCM", iv: b64ToBytes(activeWrap.ivB64) },
+        { name: "AES-GCM", iv: b64ToBytes(activeWrap.v) },
         curKey,
-        b64ToBytes(activeWrap.ctB64)
+        b64ToBytes(activeWrap.c)
       );
     } catch {
       throw new Error("Текущата парола е грешна.");
     }
 
-    // Re-wrap RSA Private Key with fresh random salt + IV + newPassword
     const newSalt = global.crypto.getRandomValues(new Uint8Array(16));
     const newIv = global.crypto.getRandomValues(new Uint8Array(12));
     const iterations = 210000;
@@ -942,17 +1101,17 @@
     );
 
     const updatedAtMs = Date.now();
-    const newWrappedPrivateKey = {
-      saltB64: bytesToB64(newSalt),
-      ivB64: bytesToB64(newIv),
-      iterations,
-      ctB64: bytesToB64(newCtBuf),
-      isDefaultPassword: false,
-      updatedAtMs,
+    const newWrapped = {
+      s: bytesToB64(newSalt),
+      v: bytesToB64(newIv),
+      i: iterations,
+      c: bytesToB64(newCtBuf),
+      d: 0,
+      t: updatedAtMs,
     };
 
-    await mutateEventsRelay((cur) => {
-      cur.wrappedPrivateKey = newWrappedPrivateKey;
+    await mutateEventsIndex((cur) => {
+      cur.w = newWrapped;
       return cur;
     });
 
@@ -976,14 +1135,14 @@
           const outer = JSON.parse(evt.data);
           const msgStr = outer && outer.message ? outer.message : evt.data;
           const env = JSON.parse(msgStr);
-          if (env && env.id && env.kind === "e2ee" && !memoryEnvelopes.has(env.id)) {
+          if (env && env.id && env.k === "p256" && !memoryEnvelopes.has(env.id)) {
             memoryEnvelopes.set(env.id, env);
             if (typeof onOrderEnvelopeReceived === "function") {
               onOrderEnvelopeReceived(env);
             }
           }
         } catch {
-          // ignore non-envelope pings
+          // ignore keepalive pings
         }
       };
     } catch {
