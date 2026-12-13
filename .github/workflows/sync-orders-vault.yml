@@ -1,0 +1,122 @@
+name: Sync Encrypted Orders Vault
+
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compact-vault:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout orders-vault branch
+        uses: actions/checkout@v4
+        with:
+          ref: orders-vault
+
+      - name: Merge encrypted relay envelopes into permanent vault
+        run: |
+          python3 - << 'PY'
+          import json, time, urllib.request
+          from pathlib import Path
+
+          EVENTS_ID = "ff808181a2289a8e01a2706c95ae2782"
+          CATALOG_ID = "ff808181a2289a8e01a2706c97022783"
+          BASE_URL = "https://api.restful-api.dev/objects"
+
+          vault_path = Path("encrypted_vault.json")
+          vault = json.loads(vault_path.read_text(encoding="utf-8"))
+
+          changed = False
+
+          def get_json(url):
+              req = urllib.request.Request(url, headers={"User-Agent": "nur-butik-vault-compactor"})
+              with urllib.request.urlopen(req, timeout=15) as r:
+                  return json.loads(r.read().decode("utf-8"))
+
+          def put_json(url, payload):
+              req = urllib.request.Request(
+                  url,
+                  data=json.dumps(payload).encode("utf-8"),
+                  method="PUT",
+                  headers={"Content-Type": "application/json", "User-Agent": "nur-butik-vault-compactor"},
+              )
+              with urllib.request.urlopen(req, timeout=15) as r:
+                  return json.loads(r.read().decode("utf-8"))
+
+          # 1. Sync encrypted order envelopes, password re-keys, and status lookup hashes
+          try:
+              ev_obj = get_json(f"{BASE_URL}/{EVENTS_ID}")
+              data = (ev_obj or {}).get("data") or {}
+
+              relay_wrap = data.get("wrappedPrivateKey")
+              cur_wrap = vault.get("wrappedPrivateKey") or {}
+              if relay_wrap and int(relay_wrap.get("updatedAtMs", 0)) > int(cur_wrap.get("updatedAtMs", 0)):
+                  vault["wrappedPrivateKey"] = relay_wrap
+                  changed = True
+
+              existing_ids = {e.get("id") for e in vault.get("archivedEvents", []) if isinstance(e, dict)}
+              relay_events = data.get("events") or []
+              for env in relay_events:
+                  if isinstance(env, dict) and env.get("id") and env["id"] not in existing_ids:
+                      vault.setdefault("archivedEvents", []).append(env)
+                      existing_ids.add(env["id"])
+                      changed = True
+
+              relay_hashes = data.get("statusHashes") or {}
+              vault_hashes = vault.setdefault("statusHashes", {})
+              for k, v in relay_hashes.items():
+                  if vault_hashes.get(k) != v:
+                      vault_hashes[k] = v
+                      changed = True
+
+              # Prune relay events older than 48h that are already safely archived in GitHub
+              cutoff_ms = int((time.time() - 48 * 3600) * 1000)
+              kept_events = [
+                  e for e in relay_events
+                  if int(e.get("ts", 0)) >= cutoff_ms or e.get("id") not in existing_ids
+              ]
+              if len(kept_events) != len(relay_events):
+                  data["events"] = kept_events
+                  put_json(f"{BASE_URL}/{EVENTS_ID}", {"name": "nur_butik_e2ee_events_v1", "data": data})
+          except Exception as exc:
+              print("Events relay check skipped:", exc)
+
+          # 2. Sync public catalog additions & stock overrides
+          try:
+              cat_obj = get_json(f"{BASE_URL}/{CATALOG_ID}")
+              cat_data = (cat_obj or {}).get("data") or {}
+              cur_cat = vault.get("publicCatalog") or {}
+              if int(cat_data.get("updatedAt", 0)) > int(cur_cat.get("updatedAt", 0)):
+                  vault["publicCatalog"] = {
+                      "customProducts": cat_data.get("customProducts", []),
+                      "productOverrides": cat_data.get("productOverrides", {}),
+                      "updatedAt": int(cat_data.get("updatedAt", 0)),
+                  }
+                  changed = True
+          except Exception as exc:
+              print("Catalog relay check skipped:", exc)
+
+          if changed:
+              vault["archivedEvents"] = sorted(
+                  vault.get("archivedEvents", []),
+                  key=lambda x: int(x.get("ts", 0)),
+              )
+              vault_path.write_text(json.dumps(vault, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+              print("Updated encrypted_vault.json with new encrypted records.")
+          else:
+              print("No new encrypted records to compact.")
+          PY
+
+      - name: Commit updated encrypted_vault.json if changed
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add encrypted_vault.json
+            git commit -m "chore(vault): compact E2EE encrypted order envelopes"
+            git push origin orders-vault
+          fi

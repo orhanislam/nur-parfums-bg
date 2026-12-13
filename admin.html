@@ -247,31 +247,32 @@
               </form>
             </div>
 
-            <!-- Telegram Instant Alert Card -->
+            <!-- Mobile Push Instant Alert Card -->
             <div class="admin-panel-card">
               <h3 style="font-family:var(--font-serif);font-size:24px;margin:0 0 6px;">
-                Мигновено Известие в Telegram (По избор)
+                Известие на Телефона при Нова Поръчка
               </h3>
-              <p style="font-size:13.5px;color:var(--ink-secondary);margin:0 0 18px;">
-                Ако желаете телефонът Ви да звъни веднага при всяка нова поръчка, въведете Telegram Bot Token и Вашия Chat ID.
+              <p style="font-size:13.5px;color:var(--ink-secondary);margin:0 0 14px;">
+                За да звъни телефонът Ви веднага при всяка нова поръчка (iPhone / Android), инсталирайте безплатното приложение <strong>ntfy</strong> и се абонирайте за Вашия частен канал:
               </p>
 
-              <form id="telegram-settings-form" style="display:grid;gap:12px;">
-                <div>
-                  <label class="field-label" for="tg-bot-token">Telegram Bot Token (от @BotFather)</label>
-                  <input type="password" id="tg-bot-token" class="form-input" placeholder="123456789:AAH..." />
-                  <span id="tg-token-hint" style="font-size:11.5px;color:var(--ink-muted);"></span>
+              <div style="padding:12px 14px;border-radius:6px;background:var(--bg-alabaster);border:1px solid var(--line-subtle);margin-bottom:14px;">
+                <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--brass-dark);margin-bottom:4px;">
+                  Частен канал за известия
                 </div>
-                <div>
-                  <label class="field-label" for="tg-chat-id">Вашият Telegram Chat ID</label>
-                  <input type="text" id="tg-chat-id" class="form-input" placeholder="напр. 123456789" />
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <code id="push-topic-code" style="font-size:13px;font-weight:700;">nur_butik_orders_ring_73a824f9f064</code>
+                  <button type="button" class="micro-action-btn" id="copy-push-topic-btn">Копирай канала</button>
                 </div>
-                <p id="tg-feedback" style="display:none;margin:0;font-size:13px;font-weight:700;"></p>
-                <div style="display:flex;gap:10px;flex-wrap:wrap;">
-                  <button type="submit" class="btn-primary">Запази известията</button>
-                  <button type="button" class="btn-secondary" id="tg-test-btn">Изпрати тестово съобщение</button>
-                </div>
-              </form>
+              </div>
+
+              <p id="push-feedback" style="display:none;margin:0 0 10px;font-size:13px;font-weight:700;color:var(--olive-success);"></p>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <button type="button" class="btn-primary" id="test-push-alert-btn">Изпрати тестово известие</button>
+                <a href="https://ntfy.sh/nur_butik_orders_ring_73a824f9f064" target="_blank" rel="noopener" class="btn-secondary">
+                  Отвори канала в браузър ↗
+                </a>
+              </div>
             </div>
           </div>
         </section>
@@ -289,6 +290,7 @@
   <!-- Printable Order Slip Area -->
   <div id="printable-slip-area"></div>
 
-  <script src="admin.js?v=4"></script>
+  <script src="cloud-sync.js?v=5"></script>
+  <script src="admin.js?v=5"></script>
 </body>
 </html>

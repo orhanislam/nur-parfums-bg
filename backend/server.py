@@ -953,6 +953,7 @@ ALLOWED_STATIC_FILES = {
     "admin.html",
     "404.html",
     "styles.css",
+    "cloud-sync.js",
     "app.js",
     "admin.js",
     "manifest.webmanifest",

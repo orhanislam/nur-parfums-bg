@@ -1,27 +1,11 @@
 /* ==========================================================================
-   НУР БУТИК — Admin Panel Logic (Orders, Econt/Speedy Waybills, Stock, Auth)
+   НУР БУТИК — Admin Panel Logic (E2EE Cloud Orders, Econt/Speedy, Stock, Auth)
    ========================================================================== */
 
 (function () {
   "use strict";
 
   const BGN_PER_EUR = 1.95583;
-  const TOKEN_STORAGE_KEY = "nur_boutique_admin_token_v1";
-  const HF_BACKEND_ORIGIN = "https://orhanislam-nur-parfums-bg.hf.space";
-
-  function resolveApiBase() {
-    const host = window.location.hostname;
-    if (
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      host.endsWith(".hf.space")
-    ) {
-      return "";
-    }
-    return HF_BACKEND_ORIGIN;
-  }
-
-  const API_BASE = resolveApiBase();
 
   const DEFAULT_PRODUCTS = [
     {
@@ -115,7 +99,6 @@
   };
 
   const state = {
-    token: localStorage.getItem(TOKEN_STORAGE_KEY) || sessionStorage.getItem(TOKEN_STORAGE_KEY) || "",
     activeTab: "orders",
     statusFilter: "all",
     searchQuery: "",
@@ -135,16 +118,14 @@
     productOverrides: {},
     settings: {
       isDefaultPassword: false,
-      telegramConfigured: false,
-      telegramChatId: "",
-      telegramBotTokenMasked: "",
+      pushAlertTopic: "nur_butik_orders_ring_73a824f9f064",
     },
     sync: {
       persistent: true,
       lastSyncedAt: null,
       lastSyncError: null,
     },
-    pollTimer: null,
+    unsubscribeSse: null,
     knownOrderIds: new Set(),
   };
 
@@ -196,30 +177,6 @@
     }, 3000);
   }
 
-  async function apiFetch(path, options = {}) {
-    const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
-    if (state.token) {
-      headers["Authorization"] = `Bearer ${state.token}`;
-    }
-    const resp = await fetch(`${API_BASE}${path}`, {
-      ...options,
-      headers,
-    });
-    let data = null;
-    try {
-      data = await resp.json();
-    } catch {
-      data = null;
-    }
-    if (!resp.ok) {
-      if (resp.status === 401 && state.token && path !== "/api/admin/login") {
-        handleLogout("Сесията Ви изтече. Моля, влезте отново.");
-      }
-      throw new Error((data && data.detail) || `Сървърна грешка (${resp.status})`);
-    }
-    return data;
-  }
-
   function openModal(html) {
     const dialog = document.getElementById("center-modal-dialog");
     const wrap = document.getElementById("center-modal-wrap");
@@ -260,23 +217,14 @@
   }
 
   /* ==========================================================================
-     Authentication & Bootstrap
+     Authentication & Live Cloud Stream
      ========================================================================== */
 
-  async function checkServerWakeup() {
+  function updateServerBadgeReady() {
     const statusEl = document.getElementById("login-server-status");
-    try {
-      const res = await fetch(`${API_BASE}/api/health`);
-      if (res.ok) {
-        if (statusEl) {
-          statusEl.textContent = "● Сървърът е активен";
-          statusEl.style.color = "var(--olive-success)";
-        }
-      }
-    } catch {
-      if (statusEl) {
-        statusEl.textContent = "Събуждане на облачния сървър...";
-      }
+    if (statusEl) {
+      statusEl.textContent = "● Криптирана облачна база активна";
+      statusEl.style.color = "var(--olive-success)";
     }
   }
 
@@ -300,23 +248,20 @@
   }
 
   function handleLogout(msg) {
-    state.token = "";
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
-    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-    if (state.pollTimer) {
-      clearInterval(state.pollTimer);
-      state.pollTimer = null;
+    window.NurCloud?.adminLogout();
+    if (state.unsubscribeSse) {
+      state.unsubscribeSse();
+      state.unsubscribeSse = null;
     }
     document.title = "Админ Панел — НУР БУТИК";
     showLoginScreen(msg || "");
   }
 
-  async function loadBootstrap(isSilentPoll = false, forceGithubRefresh = false) {
+  async function loadBootstrap(isLiveEvent = false) {
     try {
-      const qs = forceGithubRefresh ? "?refresh=1" : "";
-      const data = await apiFetch(`/api/admin/bootstrap${qs}`, { method: "GET" });
+      const data = await window.NurCloud.adminLoadBootstrap();
 
-      if (isSilentPoll && state.knownOrderIds.size > 0) {
+      if (isLiveEvent && state.knownOrderIds.size > 0) {
         const freshArrivals = (data.orders || []).filter((o) => !state.knownOrderIds.has(o.id));
         if (freshArrivals.length > 0) {
           showToast(`Нова поръчка постъпи: ${freshArrivals[0].orderNumber}!`);
@@ -334,19 +279,19 @@
       showDashboardScreen();
       renderAll();
     } catch (err) {
-      if (!isSilentPoll) {
-        showToast(err.message || "Грешка при зареждане на данните.");
+      if (!window.NurCloud?.isAdminUnlocked()) {
+        showLoginScreen(err.message || "");
+      } else if (!isLiveEvent) {
+        showToast(err.message || "Грешка при зареждане на поръчките.");
       }
     }
   }
 
-  function startAutoRefresh() {
-    if (state.pollTimer) clearInterval(state.pollTimer);
-    state.pollTimer = setInterval(() => {
-      if (!document.hidden && state.token) {
-        loadBootstrap(true, false);
-      }
-    }, 22000);
+  function startLiveStream() {
+    if (state.unsubscribeSse) state.unsubscribeSse();
+    state.unsubscribeSse = window.NurCloud.adminSubscribeLive(() => {
+      loadBootstrap(true);
+    });
   }
 
   /* ==========================================================================
@@ -354,7 +299,6 @@
      ========================================================================== */
 
   function renderAll() {
-    // Document title badge for new orders
     const newCount = state.stats.newCount || 0;
     document.title =
       newCount > 0
@@ -367,32 +311,32 @@
       navBadge.style.display = newCount > 0 ? "inline-flex" : "none";
     }
 
-    // Default password security banner
     const pwBanner = document.getElementById("default-pw-banner");
     if (pwBanner) {
       pwBanner.style.display = state.settings.isDefaultPassword ? "block" : "none";
     }
 
-    // Sync status indicator
     const syncDot = document.getElementById("sync-status-dot");
     const syncText = document.getElementById("sync-status-text");
     if (syncDot && syncText) {
       if (state.sync.lastSyncError) {
         syncDot.classList.add("is-warn");
-        syncText.textContent = "Локален кеш";
+        syncText.textContent = "Архив активен";
       } else {
         syncDot.classList.remove("is-warn");
-        syncText.textContent = state.sync.lastSyncedAt
-          ? `Облак • ${state.sync.lastSyncedAt.split(",")[1]?.trim() || "активен"}`
-          : "Синхронизирано";
+        syncText.textContent = "Синхронизирано (E2EE)";
       }
+    }
+
+    const pushTopicEl = document.getElementById("push-topic-code");
+    if (pushTopicEl && state.settings.pushAlertTopic) {
+      pushTopicEl.textContent = state.settings.pushAlertTopic;
     }
 
     renderKpis();
     renderStatusFilterPills();
     renderOrdersList();
     renderCatalogAdmin();
-    renderSettingsInputs();
   }
 
   function renderKpis() {
@@ -532,7 +476,9 @@
         const cust = order.customer || {};
         const waDigits = normalizeBgPhoneForWa(cust.phone);
         const waMsg = encodeURIComponent(
-          `Здравейте, ${cust.name}! Свързваме се от НУР БУТИК относно Вашата поръчка ${order.orderNumber} на стойност ${formatEurBgn(order.subtotalEur)} (+ доставка).`
+          `Здравейте, ${cust.name}! Свързваме се от НУР БУТИК относно Вашата поръчка ${order.orderNumber} на стойност ${formatEurBgn(
+            order.subtotalEur
+          )} (+ доставка).`
         );
         const trackingBadge = order.trackingNumber
           ? `<span style="font-size:12px;font-weight:700;padding:3px 9px;border-radius:4px;background:var(--bg-travertine);border:1px solid var(--line-subtle);">Товарителница: ${escapeHtml(
@@ -566,7 +512,6 @@
             </div>
 
             <div class="order-ledger-grid">
-              <!-- Col 1: Customer & Courier Destination -->
               <div>
                 <div class="order-col-label">Клиент &amp; Доставка</div>
                 <div class="customer-name-line">${escapeHtml(cust.name)}</div>
@@ -603,7 +548,6 @@
                 }
               </div>
 
-              <!-- Col 2: Ordered Products -->
               <div>
                 <div class="order-col-label">Поръчани Артикули (${(order.items || []).reduce(
                   (acc, i) => acc + Number(i.qty || 1),
@@ -623,7 +567,6 @@
                 </div>
               </div>
 
-              <!-- Col 3: COD Totals -->
               <div>
                 <div class="order-col-label">Наложен Платеж (С Преглед)</div>
                 <div class="order-cod-box">
@@ -719,19 +662,6 @@
       .join("");
   }
 
-  function renderSettingsInputs() {
-    const chatIdInp = document.getElementById("tg-chat-id");
-    const hintEl = document.getElementById("tg-token-hint");
-    if (chatIdInp && document.activeElement !== chatIdInp) {
-      chatIdInp.value = state.settings.telegramChatId || "";
-    }
-    if (hintEl) {
-      hintEl.textContent = state.settings.telegramConfigured
-        ? `Активен токен: ${state.settings.telegramBotTokenMasked || "запазен"} (оставете празно, ако не го сменяте)`
-        : "Не е конфигуриран Telegram бот.";
-    }
-  }
-
   /* ==========================================================================
      Order Detail / Edit / Print / Manual Order Modals
      ========================================================================== */
@@ -821,22 +751,16 @@
         const patch = {
           status: document.getElementById("eo-status").value,
           courier: document.getElementById("eo-courier").value,
-          trackingNumber: document.getElementById("eo-tracking").value,
-          customerName: document.getElementById("eo-name").value,
-          customerPhone: document.getElementById("eo-phone").value,
-          customerCity: document.getElementById("eo-city").value,
-          customerOffice: document.getElementById("eo-office").value,
-          adminNote: document.getElementById("eo-admin-note").value,
+          trackingNumber: document.getElementById("eo-tracking").value.trim(),
+          customerName: document.getElementById("eo-name").value.trim(),
+          customerPhone: document.getElementById("eo-phone").value.trim(),
+          customerCity: document.getElementById("eo-city").value.trim(),
+          customerOffice: document.getElementById("eo-office").value.trim(),
+          adminNote: document.getElementById("eo-admin-note").value.trim(),
         };
-        const res = await apiFetch(`/api/admin/orders/${encodeURIComponent(order.id)}`, {
-          method: "PATCH",
-          body: JSON.stringify(patch),
-        });
-        const idx = state.orders.findIndex((o) => o.id === order.id);
-        if (idx !== -1 && res.order) state.orders[idx] = res.order;
-        if (res.stats) state.stats = res.stats;
+        await window.NurCloud.adminUpdateOrder(order.id, patch, order);
         closeModal();
-        renderAll();
+        await loadBootstrap(false);
         showToast(`Поръчка ${order.orderNumber} е обновена.`);
       } catch (err) {
         showToast(err.message);
@@ -1001,9 +925,8 @@
       }
 
       try {
-        await apiFetch("/api/admin/orders", {
-          method: "POST",
-          body: JSON.stringify({
+        await window.NurCloud.createCustomerOrder(
+          {
             deliveryMethod: "econt_office",
             deliveryLabel: "До офис на Еконт / Спиди",
             customer: {
@@ -1014,10 +937,11 @@
               note: document.getElementById("mo-note").value.trim(),
             },
             items,
-          }),
-        });
+          },
+          "admin_manual"
+        );
         closeModal();
-        await loadBootstrap(false, false);
+        await loadBootstrap(false);
         showToast("Поръчката е записана успешно!");
       } catch (err) {
         showToast(err.message);
@@ -1027,9 +951,8 @@
 
   async function createSampleTestOrder() {
     try {
-      await apiFetch("/api/admin/orders", {
-        method: "POST",
-        body: JSON.stringify({
+      await window.NurCloud.createCustomerOrder(
+        {
           deliveryMethod: "econt_office",
           deliveryLabel: "До офис на Еконт / Спиди",
           customer: {
@@ -1049,9 +972,10 @@
               qty: 1,
             },
           ],
-        }),
-      });
-      await loadBootstrap(false, false);
+        },
+        "admin_demo"
+      );
+      await loadBootstrap(false);
       showToast("Пробната поръчка е създадена!");
     } catch (err) {
       showToast(err.message);
@@ -1068,14 +992,14 @@
       reader.onload = () => {
         const img = new Image();
         img.onload = () => {
-          const maxW = 680;
+          const maxW = 640;
           const scale = img.width > maxW ? maxW / img.width : 1;
           const canvas = document.createElement("canvas");
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
           const ctx = canvas.getContext("2d");
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL("image/jpeg", 0.8));
+          resolve(canvas.toDataURL("image/jpeg", 0.78));
         };
         img.onerror = reject;
         img.src = reader.result;
@@ -1161,20 +1085,17 @@
         try {
           image = await resizeUploadedImage(file);
         } catch {
-          // fallback to preset
+          // fallback
         }
       }
       try {
-        const res = await apiFetch("/api/admin/products", {
-          method: "POST",
-          body: JSON.stringify({
-            type: document.getElementById("np-type").value,
-            priceEur: Number(document.getElementById("np-price").value) || 10,
-            name: document.getElementById("np-name").value.trim(),
-            shortNotes: document.getElementById("np-notes").value.trim(),
-            image,
-            inStock: true,
-          }),
+        const res = await window.NurCloud.adminSaveProduct({
+          type: document.getElementById("np-type").value,
+          priceEur: Number(document.getElementById("np-price").value) || 10,
+          name: document.getElementById("np-name").value.trim(),
+          shortNotes: document.getElementById("np-notes").value.trim(),
+          image,
+          inStock: true,
         });
         state.customProducts = res.customProducts || state.customProducts;
         closeModal();
@@ -1231,14 +1152,11 @@
     document.getElementById("edit-prod-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
-        const res = await apiFetch(`/api/admin/products/override/${encodeURIComponent(prod.id)}`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            name: document.getElementById("ep-name").value.trim(),
-            priceEur: Number(document.getElementById("ep-price").value),
-            inStock: document.getElementById("ep-stock").value === "1",
-            shortNotes: document.getElementById("ep-notes").value.trim(),
-          }),
+        const res = await window.NurCloud.adminOverrideProduct(prod.id, {
+          name: document.getElementById("ep-name").value.trim(),
+          priceEur: Number(document.getElementById("ep-price").value),
+          inStock: document.getElementById("ep-stock").value === "1",
+          shortNotes: document.getElementById("ep-notes").value.trim(),
         });
         state.productOverrides = res.productOverrides || state.productOverrides;
         state.customProducts = res.customProducts || state.customProducts;
@@ -1337,7 +1255,6 @@
   }
 
   function initEvents() {
-    // Password visibility toggle on login
     document.getElementById("toggle-pw-vis-btn")?.addEventListener("click", () => {
       const inp = document.getElementById("admin-password-input");
       const btn = document.getElementById("toggle-pw-vis-btn");
@@ -1347,7 +1264,6 @@
       btn.textContent = isPw ? "Скрий" : "Покажи";
     });
 
-    // Login form submit
     document.getElementById("admin-login-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const pw = document.getElementById("admin-password-input")?.value || "";
@@ -1357,26 +1273,17 @@
       if (errEl) errEl.style.display = "none";
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = "Проверка...";
+        submitBtn.textContent = "Отключване...";
       }
 
       try {
-        const res = await apiFetch("/api/admin/login", {
-          method: "POST",
-          body: JSON.stringify({ password: pw, rememberMe: remember }),
-        });
-        state.token = res.token;
-        if (remember) {
-          localStorage.setItem(TOKEN_STORAGE_KEY, res.token);
-        } else {
-          sessionStorage.setItem(TOKEN_STORAGE_KEY, res.token);
-        }
+        await window.NurCloud.adminLogin(pw, remember);
         document.getElementById("admin-password-input").value = "";
-        await loadBootstrap(false, false);
-        startAutoRefresh();
+        await loadBootstrap(false);
+        startLiveStream();
       } catch (err) {
         if (errEl) {
-          errEl.textContent = err.message || "Грешна парола или недостъпен сървър.";
+          errEl.textContent = err.message || "Грешна админ парола.";
           errEl.style.display = "block";
         }
       } finally {
@@ -1387,13 +1294,11 @@
       }
     });
 
-    // Logout
     document.getElementById("admin-logout-btn")?.addEventListener("click", () => {
       handleLogout();
       showToast("Излязохте от Админ панела.");
     });
 
-    // Top tab navigation
     document.querySelectorAll("[data-admin-tab]").forEach((btn) => {
       btn.addEventListener("click", () => switchAdminTab(btn.getAttribute("data-admin-tab")));
     });
@@ -1403,16 +1308,14 @@
       document.getElementById("cp-current")?.focus();
     });
 
-    // Order toolbar buttons
     document.getElementById("refresh-orders-btn")?.addEventListener("click", async () => {
-      await loadBootstrap(false, true);
+      await loadBootstrap(false);
       showToast("Поръчките са обновени от облачната база.");
     });
 
     document.getElementById("export-csv-btn")?.addEventListener("click", exportOrdersCsv);
     document.getElementById("new-manual-order-btn")?.addEventListener("click", openManualOrderModal);
 
-    // Order status filter pills
     document.getElementById("order-status-filters")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-status-filter]");
       if (!btn) return;
@@ -1421,27 +1324,20 @@
       renderOrdersList();
     });
 
-    // Order search
     document.getElementById("admin-order-search")?.addEventListener("input", (e) => {
       state.searchQuery = e.target.value || "";
       renderOrdersList();
     });
 
-    // Delegated actions on Orders List
     document.getElementById("admin-orders-list")?.addEventListener("change", async (e) => {
       const sel = e.target.closest("[data-quick-status]");
       if (!sel) return;
       const orderId = sel.getAttribute("data-quick-status");
       const newStatus = sel.value;
+      const existing = state.orders.find((o) => o.id === orderId);
       try {
-        const res = await apiFetch(`/api/admin/orders/${encodeURIComponent(orderId)}`, {
-          method: "PATCH",
-          body: JSON.stringify({ status: newStatus }),
-        });
-        const idx = state.orders.findIndex((o) => o.id === orderId);
-        if (idx !== -1 && res.order) state.orders[idx] = res.order;
-        if (res.stats) state.stats = res.stats;
-        renderAll();
+        await window.NurCloud.adminUpdateOrder(orderId, { status: newStatus }, existing);
+        await loadBootstrap(false);
         showToast(`Статусът е променен на: ${(STATUS_META[newStatus] || STATUS_META.new).label}`);
       } catch (err) {
         showToast(err.message);
@@ -1489,12 +1385,8 @@
           return;
         }
         try {
-          const res = await apiFetch(`/api/admin/orders/${encodeURIComponent(orderId)}`, {
-            method: "DELETE",
-          });
-          state.orders = state.orders.filter((o) => o.id !== orderId);
-          if (res.stats) state.stats = res.stats;
-          renderAll();
+          await window.NurCloud.adminDeleteOrder(orderId);
+          await loadBootstrap(false);
           showToast(`Поръчка ${order.orderNumber} е изтрита.`);
         } catch (err) {
           showToast(err.message);
@@ -1502,7 +1394,6 @@
       }
     });
 
-    // Catalog tab events
     document.getElementById("admin-add-product-btn")?.addEventListener("click", openAddCustomProductModal);
 
     document.getElementById("admin-catalog-list")?.addEventListener("click", async (e) => {
@@ -1511,10 +1402,7 @@
         const prodId = stockBtn.getAttribute("data-toggle-stock");
         const inStock = stockBtn.getAttribute("data-next-stock") === "1";
         try {
-          const res = await apiFetch(`/api/admin/products/override/${encodeURIComponent(prodId)}`, {
-            method: "PATCH",
-            body: JSON.stringify({ inStock }),
-          });
+          const res = await window.NurCloud.adminOverrideProduct(prodId, { inStock });
           state.productOverrides = res.productOverrides || state.productOverrides;
           state.customProducts = res.customProducts || state.customProducts;
           renderCatalogAdmin();
@@ -1536,9 +1424,7 @@
         const prodId = delProdBtn.getAttribute("data-del-prod");
         if (!window.confirm("Да премахнем ли този артикул от магазина?")) return;
         try {
-          const res = await apiFetch(`/api/admin/products/${encodeURIComponent(prodId)}`, {
-            method: "DELETE",
-          });
+          const res = await window.NurCloud.adminDeleteProduct(prodId);
           state.customProducts = res.customProducts || [];
           state.productOverrides = res.productOverrides || {};
           renderCatalogAdmin();
@@ -1549,7 +1435,6 @@
       }
     });
 
-    // Change Password Form
     document.getElementById("change-password-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const curPw = document.getElementById("cp-current").value;
@@ -1569,64 +1454,47 @@
       }
 
       try {
-        const res = await apiFetch("/api/admin/password", {
-          method: "POST",
-          body: JSON.stringify({ currentPassword: curPw, newPassword: newPw }),
-        });
-        state.token = res.token;
-        localStorage.setItem(TOKEN_STORAGE_KEY, res.token);
+        await window.NurCloud.adminChangePassword(curPw, newPw);
         state.settings.isDefaultPassword = false;
         document.getElementById("change-password-form").reset();
         renderAll();
-        setFb("Паролата е сменена успешно!", true);
+        setFb("Паролата е сменена и криптирана успешно!", true);
         showToast("Новата админ парола е запазена.");
       } catch (err) {
         setFb(err.message, false);
       }
     });
 
-    // Telegram Notification Form
-    const saveTelegram = async (testTelegram) => {
-      const botTok = document.getElementById("tg-bot-token").value.trim();
-      const chatId = document.getElementById("tg-chat-id").value.trim();
-      const fb = document.getElementById("tg-feedback");
-      const setFb = (msg, isOk) => {
-        if (!fb) return;
-        fb.textContent = msg;
-        fb.style.color = isOk ? "var(--olive-success)" : "var(--crimson-error)";
-        fb.style.display = "block";
-      };
+    document.getElementById("copy-push-topic-btn")?.addEventListener("click", async () => {
+      const topic = state.settings.pushAlertTopic || "nur_butik_orders_ring_73a824f9f064";
+      await navigator.clipboard?.writeText(topic);
+      showToast(`Копиран канал: ${topic}`);
+    });
 
+    document.getElementById("test-push-alert-btn")?.addEventListener("click", async () => {
+      const topic = state.settings.pushAlertTopic || "nur_butik_orders_ring_73a824f9f064";
+      const fb = document.getElementById("push-feedback");
       try {
-        const body = { telegramChatId: chatId, testTelegram };
-        if (botTok) body.telegramBotToken = botTok;
-        await apiFetch("/api/admin/settings", {
+        await fetch("https://ntfy.sh/", {
           method: "POST",
-          body: JSON.stringify(body),
+          body: JSON.stringify({
+            topic,
+            title: "Тестово известие — НУР БУТИК",
+            priority: 4,
+            tags: ["white_check_mark"],
+            message: "Връзката работи отлично! Ще получавате известие тук при всяка нова поръчка.",
+          }),
         });
-        document.getElementById("tg-bot-token").value = "";
-        await loadBootstrap(true, false);
-        setFb(
-          testTelegram
-            ? "Тестовото съобщение е изпратено в Telegram!"
-            : "Настройките за Telegram са запазени.",
-          true
-        );
-      } catch (err) {
-        setFb(err.message, false);
+        if (fb) {
+          fb.textContent = "Тестовото известие е изпратено успешно!";
+          fb.style.display = "block";
+        }
+        showToast("Тестовото известие е изпратено!");
+      } catch {
+        showToast("Неуспешно изпращане на тестово известие.");
       }
-    };
-
-    document.getElementById("telegram-settings-form")?.addEventListener("submit", (e) => {
-      e.preventDefault();
-      saveTelegram(false);
     });
 
-    document.getElementById("tg-test-btn")?.addEventListener("click", () => {
-      saveTelegram(true);
-    });
-
-    // Modal closing
     document.getElementById("global-backdrop")?.addEventListener("click", closeModal);
     document.getElementById("center-modal-wrap")?.addEventListener("click", (e) => {
       if (e.target.id === "center-modal-wrap" || e.target.closest("[data-close-modal]")) {
@@ -1636,10 +1504,6 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") closeModal();
     });
-
-    window.addEventListener("focus", () => {
-      if (state.token) loadBootstrap(true, false);
-    });
   }
 
   /* ==========================================================================
@@ -1647,13 +1511,15 @@
      ========================================================================== */
 
   initEvents();
-  checkServerWakeup();
+  updateServerBadgeReady();
 
-  if (state.token) {
-    loadBootstrap(false, false).then(() => {
-      if (state.token) startAutoRefresh();
-    });
-  } else {
-    showLoginScreen("");
-  }
+  window.NurCloud?.tryRestoreSavedAdminSession().then((restored) => {
+    if (restored) {
+      loadBootstrap(false).then(() => {
+        if (window.NurCloud?.isAdminUnlocked()) startLiveStream();
+      });
+    } else {
+      showLoginScreen("");
+    }
+  });
 })();

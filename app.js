@@ -846,65 +846,37 @@
   };
 
   async function fetchLiveCatalog() {
+    if (!window.NurCloud) return;
     try {
-      const resp = await fetch(`${API_BASE}/api/catalog`, { method: "GET" });
-      if (!resp.ok) return;
-      const data = await resp.json();
-      if (Array.isArray(data.customProducts)) {
+      const data = await window.NurCloud.getPublicCatalog(false);
+      if (data && Array.isArray(data.customProducts)) {
         state.customProducts = data.customProducts;
         saveJson(STORAGE_KEYS.CUSTOM_PRODUCTS, state.customProducts);
       }
-      if (data.productOverrides && typeof data.productOverrides === "object") {
+      if (data && data.productOverrides && typeof data.productOverrides === "object") {
         state.productOverrides = data.productOverrides;
         saveJson(STORAGE_KEYS.PRODUCT_OVERRIDES, state.productOverrides);
       }
       renderCatalog();
     } catch {
-      // Keep fast local catalog if server is waking up
+      // Keep fast local catalog fallback
     }
   }
 
-  async function postOrderWithRetry(orderPayload, maxAttempts = 3) {
-    let lastErr = null;
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 22000);
-        const resp = await fetch(`${API_BASE}/api/orders`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(orderPayload),
-          signal: controller.signal,
-        });
-        clearTimeout(timer);
-        if (resp.ok) {
-          const data = await resp.json();
-          return data.order || null;
-        }
-        if (resp.status >= 400 && resp.status < 500 && resp.status !== 429) {
-          const errBody = await resp.json().catch(() => ({}));
-          throw new Error(errBody.detail || "Невалидни данни за поръчката.");
-        }
-        lastErr = new Error(`HTTP ${resp.status}`);
-      } catch (err) {
-        lastErr = err;
-      }
-      if (attempt < maxAttempts - 1) {
-        await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
-      }
-    }
-    throw lastErr || new Error("Сървърът не отговори.");
+  async function postOrderWithRetry(orderPayload) {
+    if (!window.NurCloud) throw new Error("Cloud sync module unavailable");
+    return window.NurCloud.createCustomerOrder(orderPayload, "storefront");
   }
 
   async function flushUnsyncedOrders() {
     const queue = loadJson(STORAGE_KEYS.UNSYNCED_ORDERS, []);
-    if (!Array.isArray(queue) || queue.length === 0) return;
+    if (!Array.isArray(queue) || queue.length === 0 || !window.NurCloud) return;
 
     const remaining = [];
     let changedLocalOrders = false;
     for (const pending of queue) {
       try {
-        const cloudOrder = await postOrderWithRetry(pending, 1);
+        const cloudOrder = await window.NurCloud.createCustomerOrder(pending, "storefront");
         if (cloudOrder) {
           const idx = state.orders.findIndex((o) => o.orderNumber === pending.orderNumber);
           if (idx !== -1) {
@@ -923,20 +895,19 @@
   }
 
   async function refreshMyOrdersStatuses() {
+    if (!window.NurCloud) return;
     const lookups = state.orders
-      .filter((o) => o.orderNumber && o.lookupKey)
-      .map((o) => ({ orderNumber: o.orderNumber, lookupKey: o.lookupKey }));
+      .filter((o) => o.orderNumber && o.customer?.phone)
+      .map((o) => ({
+        orderNumber: o.orderNumber,
+        phoneLast4: String(o.customer.phone).replace(/\D/g, "").slice(-4),
+      }))
+      .filter((x) => x.phoneLast4.length === 4);
     if (lookups.length === 0) return;
 
     try {
-      const resp = await fetch(`${API_BASE}/api/orders/status-check`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lookups }),
-      });
-      if (!resp.ok) return;
-      const data = await resp.json();
-      const map = new Map((data.orders || []).map((o) => [o.orderNumber, o]));
+      const remoteOrders = await window.NurCloud.checkOrderStatuses(lookups);
+      const map = new Map((remoteOrders || []).map((o) => [o.orderNumber, o]));
       let updated = false;
       state.orders = state.orders.map((o) => {
         const remote = map.get(o.orderNumber);
@@ -1074,22 +1045,18 @@
         e.preventDefault();
         manualLookupError = "";
         manualLookupResult = null;
-        const orderNumber = (document.getElementById("lk-num")?.value || "").trim();
+        let orderNumber = (document.getElementById("lk-num")?.value || "").trim().toUpperCase();
+        if (orderNumber && !orderNumber.startsWith("#")) orderNumber = "#" + orderNumber;
         const phoneLast4 = (document.getElementById("lk-phone4")?.value || "").trim();
         try {
-          const resp = await fetch(`${API_BASE}/api/orders/status-check`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ lookups: [{ orderNumber, phoneLast4 }] }),
-          });
-          const data = await resp.json();
-          if (data.orders && data.orders.length > 0) {
-            manualLookupResult = data.orders[0];
+          const found = await window.NurCloud.checkOrderStatuses([{ orderNumber, phoneLast4 }]);
+          if (found && found.length > 0) {
+            manualLookupResult = found[0];
           } else {
             manualLookupError = "Не е открита поръчка с този номер и телефон.";
           }
         } catch {
-          manualLookupError = "Сървърът се събужда, моля опитайте след няколко секунди.";
+          manualLookupError = "Временна грешка при проверка. Опитайте отново.";
         }
         renderModalContent();
       });
