@@ -228,9 +228,14 @@
     }
   }
 
+  function setAdminThemeColor(hex) {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", hex);
+  }
+
   function showLoginScreen(errMsg) {
     document.getElementById("admin-app-view").style.display = "none";
     document.getElementById("admin-login-view").style.display = "grid";
+    setAdminThemeColor("#f8f5ef");
     const errEl = document.getElementById("admin-login-error");
     if (errEl) {
       if (errMsg) {
@@ -245,6 +250,7 @@
   function showDashboardScreen() {
     document.getElementById("admin-login-view").style.display = "none";
     document.getElementById("admin-app-view").style.display = "block";
+    setAdminThemeColor("#1f1914");
   }
 
   function handleLogout(msg) {

@@ -1108,14 +1108,21 @@
     }
   }
 
+  function syncTopBarThemeColor() {
+    const header = document.getElementById("site-header");
+    const ann = document.getElementById("top-announcement-bar") || document.querySelector(".announcement-bar");
+    const meta = document.querySelector('meta[name="theme-color"]');
+    header?.classList.toggle("is-scrolled", window.scrollY > 12);
+    if (meta) {
+      const annVisible = ann ? ann.getBoundingClientRect().bottom > 4 : false;
+      meta.setAttribute("content", annVisible ? "#1f1914" : "#f8f5ef");
+    }
+  }
+
   function initEvents() {
-    window.addEventListener(
-      "scroll",
-      () => {
-        document.getElementById("site-header")?.classList.toggle("is-scrolled", window.scrollY > 12);
-      },
-      { passive: true }
-    );
+    syncTopBarThemeColor();
+    window.addEventListener("scroll", syncTopBarThemeColor, { passive: true });
+    window.addEventListener("resize", syncTopBarThemeColor, { passive: true });
 
     document.getElementById("hero-featured-open-btn")?.addEventListener("click", () => {
       openQuickView("al-rehab-choco-musk");

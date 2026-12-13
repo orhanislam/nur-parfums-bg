@@ -2,7 +2,7 @@
 <html lang="bg">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>НУР ПАЗАР — Арабски Муск Парфюми за Мазане (10 €) &amp; Килими (15 €)</title>
   <meta name="description" content="Нур Пазар — новооткрит онлайн магазин за оригинални безалкохолни арабски муск парфюми за мазане Al-Rehab (6 ml рол-он — 10 €) и меки кадифени килими (15 €). Изпращане с Еконт и Спиди с преглед." />
   <link rel="canonical" href="https://nurpazar.com/" />
@@ -13,13 +13,13 @@
   <meta property="og:title" content="НУР ПАЗАР — Муск Парфюми за Мазане (10 €) &amp; Килими (15 €)" />
   <meta property="og:description" content="Оригинални безалкохолни рол-он муск парфюми Al-Rehab по 10 € и меки кадифени килими по 15 €. Бърза поръчка с Еконт и Спиди." />
   <meta property="og:image" content="https://nurpazar.com/images/hero-musk-collection.jpg?v=3" />
-  <meta name="theme-color" content="#211b16" />
+  <meta name="theme-color" content="#1f1914" id="theme-color-meta" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23211b16'/%3E%3Ctext x='32' y='43' font-family='Georgia,serif' font-size='32' text-anchor='middle' fill='%23c59b5f'%3E%D0%9D%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%231f1914'/%3E%3Ctext x='32' y='43' font-family='Georgia,serif' font-size='32' text-anchor='middle' fill='%23c59b5f'%3E%D0%9D%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=8" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -35,12 +35,13 @@
 </head>
 <body>
   <!-- Top Announcement Strip -->
-  <div class="announcement-bar" role="region" aria-label="Информация за магазина и доставката">
-    <div class="announcement-inner">
+  <div class="announcement-bar" id="top-announcement-bar" role="region" aria-label="Информация за магазина и доставката">
+    <div class="container announcement-inner">
       <div class="announcement-items">
-        <span>Добре дошли в нашия новооткрит онлайн магазин</span>
-        <span class="announcement-sep hide-sm">•</span>
-        <span class="hide-sm">Изпращане с Еконт и Спиди с Преглед (доставката е за сметка на купувача)</span>
+        <span class="hide-xs">Добре дошли в нашия новооткрит онлайн магазин</span>
+        <span class="announcement-sep hide-md">•</span>
+        <span class="hide-md">Изпращане с Еконт и Спиди с Преглед (доставката е за сметка на купувача)</span>
+        <span class="show-xs-only">Еконт &amp; Спиди с Преглед</span>
       </div>
       <span class="announcement-price-note">Муск парфюми: 10 € • Килими: 15 €</span>
     </div>
@@ -74,11 +75,19 @@
 
         <button type="button" class="icon-btn cart-trigger-btn" id="open-cart-btn" aria-label="Отвори количката">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-          <span>Количка</span>
+          <span class="cart-btn-label">Количка</span>
           <span class="count-badge" id="cart-count-badge">0</span>
         </button>
       </div>
     </div>
+
+    <nav class="mobile-quick-nav" aria-label="Бърза мобилна навигация">
+      <div class="container mobile-quick-nav-inner">
+        <a href="#perfumes-section" class="mobile-nav-pill">Муск Парфюми • 10 €</a>
+        <a href="#rugs-section" class="mobile-nav-pill">Килими • 15 €</a>
+        <a href="#how-it-works" class="mobile-nav-pill">Доставка</a>
+      </div>
+    </nav>
   </header>
 
   <main id="top">
@@ -445,7 +454,7 @@
   <!-- Toast Notifications -->
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
-  <script src="cloud-sync.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="cloud-sync.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
