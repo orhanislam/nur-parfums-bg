@@ -8,12 +8,25 @@
   "use strict";
 
   const BGN_PER_EUR = 1.95583;
+  const HF_BACKEND_ORIGIN = "https://orhanislam-nur-parfums-bg.hf.space";
+
+  function resolveApiBase() {
+    const host = window.location.hostname;
+    if (host === "localhost" || host === "127.0.0.1" || host.endsWith(".hf.space")) {
+      return "";
+    }
+    return HF_BACKEND_ORIGIN;
+  }
+
+  const API_BASE = resolveApiBase();
 
   const STORAGE_KEYS = {
     CART: "nur_boutique_cart_v3",
     FAVS: "nur_boutique_favs_v3",
     ORDERS: "nur_boutique_orders_v3",
     CUSTOM_PRODUCTS: "nur_boutique_custom_products_v3",
+    PRODUCT_OVERRIDES: "nur_boutique_product_overrides_v1",
+    UNSYNCED_ORDERS: "nur_boutique_unsynced_orders_v1",
   };
 
   /** @type {Array<Object>} */
@@ -188,6 +201,7 @@
 
   const state = {
     customProducts: loadJson(STORAGE_KEYS.CUSTOM_PRODUCTS, []),
+    productOverrides: loadJson(STORAGE_KEYS.PRODUCT_OVERRIDES, {}),
     activeCategory: "all", // 'all' | 'perfume' | 'rug'
     favoritesOnly: false,
     searchQuery: "",
@@ -198,9 +212,25 @@
   };
 
   function getAllProducts() {
-    const all = [...state.customProducts, ...DEFAULT_PRODUCTS];
-    const perfumes = all.filter((p) => p.type === "perfume");
-    const rugs = all.filter((p) => p.type === "rug");
+    const raw = [...state.customProducts, ...DEFAULT_PRODUCTS];
+    const seen = new Set();
+    const merged = [];
+    for (const item of raw) {
+      if (!item || !item.id || seen.has(item.id)) continue;
+      seen.add(item.id);
+      const ov = state.productOverrides[item.id] || {};
+      if (ov.hidden) continue;
+      merged.push({
+        ...item,
+        name: ov.name ?? item.name,
+        priceEur: ov.priceEur ?? item.priceEur,
+        shortNotes: ov.shortNotes ?? item.shortNotes,
+        badge: ov.badge ?? item.badge,
+        inStock: ov.inStock !== undefined ? ov.inStock : item.inStock !== false,
+      });
+    }
+    const perfumes = merged.filter((p) => p.type === "perfume");
+    const rugs = merged.filter((p) => p.type === "rug");
     return [...perfumes, ...rugs];
   }
 
@@ -244,13 +274,19 @@
 
   function buildCardHtml(product) {
     const isFav = state.favorites.includes(product.id);
-    const badgeClass = product.type === "perfume" ? "alcohol-free" : "rug-badge";
+    const inStock = product.inStock !== false;
+    const badgeClass = !inStock
+      ? "sold-out-tag"
+      : product.type === "perfume"
+      ? "alcohol-free"
+      : "rug-badge";
+    const badgeText = !inStock ? "Изчерпан в момента" : product.badge;
 
     return `
-      <article class="product-card" data-product-card="${escapeHtml(product.id)}">
+      <article class="product-card ${!inStock ? "is-out-of-stock" : ""}" data-product-card="${escapeHtml(product.id)}">
         <div class="product-media" data-action="quickview" data-id="${escapeHtml(product.id)}">
           <div class="product-badges">
-            <span class="product-tag ${badgeClass}">${escapeHtml(product.badge)}</span>
+            <span class="product-tag ${badgeClass}">${escapeHtml(badgeText)}</span>
           </div>
           <button type="button"
             class="fav-toggle-btn ${isFav ? "is-fav" : ""}"
@@ -288,14 +324,16 @@
               <button type="button"
                 class="add-bag-btn"
                 data-action="add-cart"
-                data-id="${escapeHtml(product.id)}">
-                Добави в количката
+                data-id="${escapeHtml(product.id)}"
+                ${!inStock ? "disabled" : ""}>
+                ${inStock ? "Добави в количката" : "Изчерпан"}
               </button>
               <button type="button"
                 class="quick-econt-btn"
                 data-action="instant-econt"
                 data-id="${escapeHtml(product.id)}"
-                title="Бърза поръчка с Еконт / Спиди">
+                title="Бърза поръчка с Еконт / Спиди"
+                ${!inStock ? "disabled" : ""}>
                 Поръчай
               </button>
             </div>
@@ -306,6 +344,7 @@
   }
 
   function buildFeaturedRugShowcaseHtml(rug) {
+    const inStock = rug.inStock !== false;
     return `
       <article class="featured-rug-showcase" data-product-card="${escapeHtml(rug.id)}">
         <div class="rug-gallery-trio">
@@ -326,7 +365,7 @@
         </div>
 
         <div class="rug-showcase-body">
-          <span class="eyebrow-label" style="margin-bottom:4px;">${escapeHtml(rug.badge)}</span>
+          <span class="eyebrow-label" style="margin-bottom:4px;">${escapeHtml(inStock ? rug.badge : "Изчерпан в момента")}</span>
           <h3 class="rug-showcase-title">${escapeHtml(rug.name)}</h3>
           <p class="rug-showcase-desc">${escapeHtml(rug.description)}</p>
 
@@ -358,10 +397,10 @@
           </div>
 
           <div class="rug-showcase-actions">
-            <button type="button" class="btn-primary" data-action="add-cart" data-id="${escapeHtml(rug.id)}">
-              Добави в количката
+            <button type="button" class="btn-primary" data-action="add-cart" data-id="${escapeHtml(rug.id)}" ${!inStock ? "disabled" : ""}>
+              ${inStock ? "Добави в количката" : "Изчерпан"}
             </button>
-            <button type="button" class="btn-secondary" data-action="instant-econt" data-id="${escapeHtml(rug.id)}">
+            <button type="button" class="btn-secondary" data-action="instant-econt" data-id="${escapeHtml(rug.id)}" ${!inStock ? "disabled" : ""}>
               Поръчай с Еконт / Спиди
             </button>
           </div>
@@ -444,7 +483,11 @@
 
   function addToCart(productId, qty) {
     const product = getAllProducts().find((p) => p.id === productId);
-    if (!product) return;
+    if (!product) return false;
+    if (product.inStock === false) {
+      showToast("Този артикул е временно изчерпан.");
+      return false;
+    }
 
     const existing = state.cart.find((item) => item.productId === product.id);
     if (existing) {
@@ -463,6 +506,7 @@
     saveJson(STORAGE_KEYS.CART, state.cart);
     renderCart();
     showToast(`Добавено в количката: ${product.name}`);
+    return true;
   }
 
   function updateCartQty(productId, delta) {
@@ -789,185 +833,274 @@
     });
   }
 
-  function resizeUploadedImage(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const img = new Image();
-        img.onload = () => {
-          const maxW = 720;
-          const scale = img.width > maxW ? maxW / img.width : 1;
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL("image/jpeg", 0.82));
-        };
-        img.onerror = reject;
-        img.src = reader.result;
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
+  /* ==========================================================================
+     Cloud API Sync (Live Catalog, Order Submission, Offline Queue & Status)
+     ========================================================================== */
+
+  const STATUS_UI = {
+    new: { label: "Приета (Нова)", cls: "st-new" },
+    confirmed: { label: "Потвърдена", cls: "st-confirmed" },
+    shipped: { label: "Изпратена", cls: "st-shipped" },
+    delivered: { label: "Доставена", cls: "st-delivered" },
+    cancelled: { label: "Отказана", cls: "st-cancelled" },
+  };
+
+  async function fetchLiveCatalog() {
+    try {
+      const resp = await fetch(`${API_BASE}/api/catalog`, { method: "GET" });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (Array.isArray(data.customProducts)) {
+        state.customProducts = data.customProducts;
+        saveJson(STORAGE_KEYS.CUSTOM_PRODUCTS, state.customProducts);
+      }
+      if (data.productOverrides && typeof data.productOverrides === "object") {
+        state.productOverrides = data.productOverrides;
+        saveJson(STORAGE_KEYS.PRODUCT_OVERRIDES, state.productOverrides);
+      }
+      renderCatalog();
+    } catch {
+      // Keep fast local catalog if server is waking up
+    }
   }
 
-  function openOrdersAndAdminModal(defaultTab) {
-    const activeTab = defaultTab || "orders";
+  async function postOrderWithRetry(orderPayload, maxAttempts = 3) {
+    let lastErr = null;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 22000);
+        const resp = await fetch(`${API_BASE}/api/orders`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(orderPayload),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (resp.ok) {
+          const data = await resp.json();
+          return data.order || null;
+        }
+        if (resp.status >= 400 && resp.status < 500 && resp.status !== 429) {
+          const errBody = await resp.json().catch(() => ({}));
+          throw new Error(errBody.detail || "Невалидни данни за поръчката.");
+        }
+        lastErr = new Error(`HTTP ${resp.status}`);
+      } catch (err) {
+        lastErr = err;
+      }
+      if (attempt < maxAttempts - 1) {
+        await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+      }
+    }
+    throw lastErr || new Error("Сървърът не отговори.");
+  }
 
-    function renderView(tab) {
+  async function flushUnsyncedOrders() {
+    const queue = loadJson(STORAGE_KEYS.UNSYNCED_ORDERS, []);
+    if (!Array.isArray(queue) || queue.length === 0) return;
+
+    const remaining = [];
+    let changedLocalOrders = false;
+    for (const pending of queue) {
+      try {
+        const cloudOrder = await postOrderWithRetry(pending, 1);
+        if (cloudOrder) {
+          const idx = state.orders.findIndex((o) => o.orderNumber === pending.orderNumber);
+          if (idx !== -1) {
+            state.orders[idx] = { ...state.orders[idx], ...cloudOrder, synced: true };
+            changedLocalOrders = true;
+          }
+        }
+      } catch {
+        remaining.push(pending);
+      }
+    }
+    saveJson(STORAGE_KEYS.UNSYNCED_ORDERS, remaining);
+    if (changedLocalOrders) {
+      saveJson(STORAGE_KEYS.ORDERS, state.orders);
+    }
+  }
+
+  async function refreshMyOrdersStatuses() {
+    const lookups = state.orders
+      .filter((o) => o.orderNumber && o.lookupKey)
+      .map((o) => ({ orderNumber: o.orderNumber, lookupKey: o.lookupKey }));
+    if (lookups.length === 0) return;
+
+    try {
+      const resp = await fetch(`${API_BASE}/api/orders/status-check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lookups }),
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const map = new Map((data.orders || []).map((o) => [o.orderNumber, o]));
+      let updated = false;
+      state.orders = state.orders.map((o) => {
+        const remote = map.get(o.orderNumber);
+        if (!remote) return o;
+        updated = true;
+        return {
+          ...o,
+          status: remote.status,
+          trackingNumber: remote.trackingNumber || "",
+          courier: remote.courier || o.courier || "",
+        };
+      });
+      if (updated) saveJson(STORAGE_KEYS.ORDERS, state.orders);
+    } catch {
+      // ignore offline
+    }
+  }
+
+  function openCustomerOrdersModal() {
+    let manualLookupResult = null;
+    let manualLookupError = "";
+
+    function renderModalContent() {
       const ordersHtml =
         state.orders.length === 0
-          ? `<p style="color:var(--ink-secondary);padding:16px 0;">Все още няма направени поръчки от това устройство.</p>`
+          ? `<p style="color:var(--ink-secondary);padding:12px 0;margin:0;">Все още нямате направени поръчки от това устройство.</p>`
           : state.orders
-              .map(
-                (o) => `
-              <div class="receipt-box" style="margin:12px 0;">
-                <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
-                  <strong>${escapeHtml(o.orderNumber)} • ${escapeHtml(o.createdAt)}</strong>
-                  <span style="font-size:11.5px;font-weight:700;color:var(--olive-success);">Наложен платеж + доставка от купувача</span>
-                </div>
-                <div style="font-size:13px;color:var(--ink-secondary);margin-bottom:6px;">
-                  ${escapeHtml(o.customer.name)} (${escapeHtml(o.customer.phone)}) — ${escapeHtml(o.customer.city)}, ${escapeHtml(o.customer.office)}
-                </div>
-                <div style="font-size:13px;">
-                  ${o.items.map((i) => `${escapeHtml(i.name)} ×${i.qty}`).join(", ")}
-                </div>
-                <div style="margin-top:8px;font-weight:800;">Продукти: ${formatEurAndBgn(o.subtotalEur)} + доставка</div>
-              </div>
-            `
-              )
+              .map((o) => {
+                const stMeta = STATUS_UI[o.status || "new"] || STATUS_UI.new;
+                return `
+                  <div class="receipt-box" style="margin:12px 0;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                      <strong>${escapeHtml(o.orderNumber)} • ${escapeHtml(o.createdAt)}</strong>
+                      <span class="status-pill ${stMeta.cls}">${escapeHtml(stMeta.label)}</span>
+                    </div>
+                    ${
+                      o.trackingNumber
+                        ? `<div style="margin-bottom:6px;font-size:13px;font-weight:700;color:var(--olive-success);">
+                             Товарителница №: ${escapeHtml(o.trackingNumber)}
+                           </div>`
+                        : ""
+                    }
+                    <div style="font-size:13px;color:var(--ink-secondary);margin-bottom:6px;">
+                      ${escapeHtml(o.customer?.name)} (${escapeHtml(o.customer?.phone)}) — ${escapeHtml(
+                  o.customer?.city
+                )}, ${escapeHtml(o.customer?.office)}
+                    </div>
+                    <div style="font-size:13px;">
+                      ${(o.items || []).map((i) => `${escapeHtml(i.name)} ×${i.qty}`).join(", ")}
+                    </div>
+                    <div style="margin-top:8px;font-weight:800;">
+                      Наложен платеж: ${formatEurAndBgn(o.subtotalEur)} + доставка
+                    </div>
+                  </div>
+                `;
+              })
               .join("");
 
-      const adminFormHtml = `
-        <form id="admin-add-item-form" style="display:grid;gap:12px;margin-top:14px;">
-          <div class="form-row-2">
-            <div>
-              <label class="field-label" for="adm-type">Вид артикул</label>
-              <select id="adm-type" class="form-select">
-                <option value="perfume">Муск парфюм за мазане (10 €)</option>
-                <option value="rug">Килим (15 €)</option>
-              </select>
-            </div>
-            <div>
-              <label class="field-label" for="adm-price">Цена в евро (€) *</label>
-              <input type="number" id="adm-price" class="form-input" value="10" min="1" step="0.5" required />
-            </div>
-          </div>
-
-          <div>
-            <label class="field-label" for="adm-name">Име на артикула *</label>
-            <input type="text" id="adm-name" class="form-input" placeholder="напр. Al-Rehab White Musk 6 ml / Кадифен килим" required />
-          </div>
-
-          <div>
-            <label class="field-label" for="adm-notes">Кратко описание / нотки / цвят *</label>
-            <input type="text" id="adm-notes" class="form-input" placeholder="напр. Чист бял мускус за мазане, 0% алкохол" required />
-          </div>
-
-          <div class="form-row-2">
-            <div>
-              <label class="field-label" for="adm-file">Качи снимка от телефона / компютъра</label>
-              <input type="file" id="adm-file" class="form-input" accept="image/*" />
-            </div>
-            <div>
-              <label class="field-label" for="adm-preset-img">Или избери студийна снимка</label>
-              <select id="adm-preset-img" class="form-select">
-                <option value="images/choco-musk.jpg?v=3">Al-Rehab Choco Musk</option>
-                <option value="images/musk-al-madinah.jpg?v=3">Al-Rehab Musk Al Madinah</option>
-                <option value="images/zahrat-hawaii.jpg?v=3">Al-Rehab Zahrat Hawaii</option>
-                <option value="images/diala.jpg?v=3">Al-Rehab Diala</option>
-                <option value="images/strovolos.jpg?v=3">Al-Rehab Strovolos</option>
-                <option value="images/diwan.jpg?v=3">Al-Rehab Diwan</option>
-                <option value="images/al-rehab-blue.jpg?v=3">Al-Rehab Blue</option>
-                <option value="images/rug-real-main.jpg?v=3">Кремав кадифен килим със златни ресни</option>
-              </select>
-            </div>
-          </div>
-
-          <button type="submit" class="btn-primary">Добави артикула в магазина</button>
-        </form>
-      `;
+      const lookupCardHtml = manualLookupResult
+        ? (() => {
+            const stMeta = STATUS_UI[manualLookupResult.status || "new"] || STATUS_UI.new;
+            return `
+              <div class="receipt-box" style="margin-top:12px;border-color:var(--line-strong);">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
+                  <strong>${escapeHtml(manualLookupResult.orderNumber)} • ${escapeHtml(
+              manualLookupResult.createdAt
+            )}</strong>
+                  <span class="status-pill ${stMeta.cls}">${escapeHtml(stMeta.label)}</span>
+                </div>
+                ${
+                  manualLookupResult.trackingNumber
+                    ? `<div style="font-size:13px;font-weight:700;color:var(--olive-success);margin-bottom:6px;">
+                         Товарителница №: ${escapeHtml(manualLookupResult.trackingNumber)}
+                       </div>`
+                    : ""
+                }
+                <div style="font-size:13px;">
+                  ${(manualLookupResult.items || [])
+                    .map((i) => `${escapeHtml(i.name)} ×${i.qty}`)
+                    .join(", ")}
+                </div>
+                <div style="margin-top:6px;font-weight:800;">
+                  Сума: ${formatEurAndBgn(manualLookupResult.subtotalEur)} + доставка
+                </div>
+              </div>
+            `;
+          })()
+        : "";
 
       openCenterModal(`
         <button type="button" class="close-btn modal-close-floating" data-close-modal="1" aria-label="Затвори">✕</button>
         <div class="modal-padded">
-          <h2 id="modal-aria-title" style="font-family:var(--font-serif);font-size:29px;margin:0 0 14px;">
-            Поръчки &amp; Управление на Магазина
+          <span class="eyebrow-label" style="margin-bottom:4px;">Проследяване на поръчка</span>
+          <h2 id="modal-aria-title" style="font-family:var(--font-serif);font-size:29px;margin:0 0 12px;">
+            Моите Поръчки (${state.orders.length})
           </h2>
-          <div style="display:flex;gap:8px;margin-bottom:16px;border-bottom:1px solid var(--line-subtle);padding-bottom:12px;">
-            <button type="button" class="cat-tab ${tab === "orders" ? "is-active" : ""}" id="modal-tab-orders">
-              Моите Поръчки (${state.orders.length})
-            </button>
-            <button type="button" class="cat-tab ${tab === "admin" ? "is-active" : ""}" id="modal-tab-admin">
-              + Добави Парфюм / Килим
-            </button>
+
+          ${ordersHtml}
+
+          <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line-subtle);">
+            <div style="font-size:13px;font-weight:700;margin-bottom:8px;">
+              Проверка на поръчка по номер (от друго устройство)
+            </div>
+            <form id="order-lookup-form" style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;">
+              <div>
+                <label class="field-label" for="lk-num">Номер (#NUR-...)</label>
+                <input type="text" id="lk-num" class="form-input" placeholder="#NUR-123456" required />
+              </div>
+              <div>
+                <label class="field-label" for="lk-phone4">Последни 4 цифри от тел.</label>
+                <input type="text" id="lk-phone4" class="form-input" placeholder="3456" maxlength="6" required />
+              </div>
+              <button type="submit" class="btn-secondary" style="min-height:40px;padding:0 16px;">Провери</button>
+            </form>
+            ${
+              manualLookupError
+                ? `<p style="color:var(--crimson-error);font-size:12.5px;font-weight:700;margin:8px 0 0;">${escapeHtml(
+                    manualLookupError
+                  )}</p>`
+                : ""
+            }
+            ${lookupCardHtml}
           </div>
-          ${tab === "orders" ? ordersHtml : adminFormHtml}
+
+          <div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--line-subtle);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:12.5px;color:var(--ink-muted);">
+            <span>Собственик на магазина?</span>
+            <a href="admin.html" class="micro-action-btn" style="font-weight:700;color:var(--ink-primary);">
+              Вход в Админ Панела (Всички поръчки) →
+            </a>
+          </div>
         </div>
       `);
 
-      document.getElementById("modal-tab-orders")?.addEventListener("click", () => renderView("orders"));
-      document.getElementById("modal-tab-admin")?.addEventListener("click", () => renderView("admin"));
-
-      const typeSel = document.getElementById("adm-type");
-      const priceInp = document.getElementById("adm-price");
-      typeSel?.addEventListener("change", () => {
-        if (priceInp) priceInp.value = typeSel.value === "rug" ? "15" : "10";
-      });
-
-      document.getElementById("admin-add-item-form")?.addEventListener("submit", async (e) => {
+      document.getElementById("order-lookup-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const type = document.getElementById("adm-type").value;
-        const priceEur = Number(document.getElementById("adm-price").value) || (type === "rug" ? 15 : 10);
-        const name = document.getElementById("adm-name").value.trim();
-        const notes = document.getElementById("adm-notes").value.trim();
-        const file = document.getElementById("adm-file")?.files?.[0];
-        let image = document.getElementById("adm-preset-img").value;
-
-        if (!name || !notes) return;
-        if (file) {
-          try {
-            image = await resizeUploadedImage(file);
-          } catch {
-            // fallback
+        manualLookupError = "";
+        manualLookupResult = null;
+        const orderNumber = (document.getElementById("lk-num")?.value || "").trim();
+        const phoneLast4 = (document.getElementById("lk-phone4")?.value || "").trim();
+        try {
+          const resp = await fetch(`${API_BASE}/api/orders/status-check`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ lookups: [{ orderNumber, phoneLast4 }] }),
+          });
+          const data = await resp.json();
+          if (data.orders && data.orders.length > 0) {
+            manualLookupResult = data.orders[0];
+          } else {
+            manualLookupError = "Не е открита поръчка с този номер и телефон.";
           }
+        } catch {
+          manualLookupError = "Сървърът се събужда, моля опитайте след няколко секунди.";
         }
-
-        const newItem = {
-          id: "custom-" + Date.now(),
-          type,
-          name,
-          subtitle:
-            type === "perfume"
-              ? "6 ml рол-он шишенце • 0% Алкохол"
-              : "Кадифен килим / Сеждаде • ~ 70 × 110 см",
-          badge: type === "perfume" ? "0% Алкохол • 6 ml Рол-он" : "Меко Кадифе",
-          priceEur,
-          image,
-          shortNotes: notes,
-          description: `${name} — ${notes}. Изпраща се с Еконт или Спиди с опция Преглед (доставката е за сметка на купувача).`,
-          specs: {
-            format:
-              type === "perfume"
-                ? "6 ml стъклено рол-он шишенце със сребриста капачка"
-                : "Стандартен размер ~ 70 × 110 см",
-            composition: type === "perfume" ? "Концентрирано масло (0% алкохол)" : "Меко плътно кадифе",
-            scent: notes,
-          },
-        };
-
-        state.customProducts.unshift(newItem);
-        saveJson(STORAGE_KEYS.CUSTOM_PRODUCTS, state.customProducts);
-        state.activeCategory = "all";
-        syncCategoryTabs();
-        renderCatalog();
-        closeAllOverlays();
-        showToast(`Добавено: ${name} (${formatEurMain(priceEur)})`);
+        renderModalContent();
       });
     }
 
-    renderView(activeTab);
+    renderModalContent();
+    refreshMyOrdersStatuses().then(() => {
+      if (document.getElementById("center-modal-wrap")?.classList.contains("is-open")) {
+        renderModalContent();
+      }
+    });
   }
 
   /* ==========================================================================
@@ -996,12 +1129,13 @@
       addToCart(id, 1);
     } else if (action === "instant-econt") {
       e.stopPropagation();
-      addToCart(id, 1);
-      openCartDrawer();
-      setTimeout(() => {
-        document.getElementById("econt-checkout-form")?.scrollIntoView({ behavior: "smooth" });
-        document.getElementById("cust-name")?.focus();
-      }, 200);
+      if (addToCart(id, 1)) {
+        openCartDrawer();
+        setTimeout(() => {
+          document.getElementById("econt-checkout-form")?.scrollIntoView({ behavior: "smooth" });
+          document.getElementById("cust-name")?.focus();
+        }, 200);
+      }
     } else if (action === "quickview") {
       openQuickView(id, target.getAttribute("data-img") || undefined);
     }
@@ -1096,9 +1230,14 @@
       });
     });
 
-    document.getElementById("econt-checkout-form")?.addEventListener("submit", (e) => {
+    let isSubmittingOrder = false;
+
+    document.getElementById("econt-checkout-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (isSubmittingOrder) return;
+
       const errEl = document.getElementById("checkout-error-msg");
+      const submitBtn = document.getElementById("submit-econt-order-btn");
       const showErr = (msg) => {
         if (!errEl) return;
         errEl.textContent = msg;
@@ -1138,9 +1277,8 @@
         minute: "2-digit",
       });
 
-      const order = {
+      const orderPayload = {
         orderNumber,
-        createdAt: nowStr,
         deliveryMethod: state.deliveryMethod,
         deliveryLabel:
           state.deliveryMethod === "econt_office"
@@ -1148,10 +1286,40 @@
             : "До личен адрес",
         customer: { name, phone, city, office, note },
         items: [...state.cart],
-        subtotalEur: totals.subtotalEur,
       };
 
-      state.orders.unshift(order);
+      isSubmittingOrder = true;
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Изпращане на поръчката...";
+      }
+
+      let finalOrder = {
+        ...orderPayload,
+        createdAt: nowStr,
+        subtotalEur: totals.subtotalEur,
+        status: "new",
+      };
+
+      try {
+        const cloudOrder = await postOrderWithRetry(orderPayload, 3);
+        if (cloudOrder) {
+          finalOrder = { ...cloudOrder, synced: true };
+        }
+      } catch {
+        // Queue locally so it auto-syncs as soon as the connection recovers
+        const unsynced = loadJson(STORAGE_KEYS.UNSYNCED_ORDERS, []);
+        unsynced.push(orderPayload);
+        saveJson(STORAGE_KEYS.UNSYNCED_ORDERS, unsynced);
+      } finally {
+        isSubmittingOrder = false;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Завърши поръчката (Наложен платеж)";
+        }
+      }
+
+      state.orders.unshift(finalOrder);
       saveJson(STORAGE_KEYS.ORDERS, state.orders);
 
       state.cart = [];
@@ -1159,17 +1327,17 @@
       document.getElementById("econt-checkout-form")?.reset();
       renderCart();
 
-      openOrderReceiptModal(order);
+      openOrderReceiptModal(finalOrder);
     });
 
-    document.getElementById("my-orders-btn")?.addEventListener("click", () => openOrdersAndAdminModal("orders"));
-    document.getElementById("footer-orders-btn")?.addEventListener("click", () => openOrdersAndAdminModal("orders"));
-    document.getElementById("open-admin-product-btn")?.addEventListener("click", () => openOrdersAndAdminModal("admin"));
-    document.getElementById("footer-admin-btn")?.addEventListener("click", () => openOrdersAndAdminModal("admin"));
+    document.getElementById("my-orders-btn")?.addEventListener("click", openCustomerOrdersModal);
+    document.getElementById("footer-orders-btn")?.addEventListener("click", openCustomerOrdersModal);
   }
 
   syncCategoryTabs();
   renderCatalog();
   renderCart();
   initEvents();
+  fetchLiveCatalog();
+  flushUnsyncedOrders();
 })();

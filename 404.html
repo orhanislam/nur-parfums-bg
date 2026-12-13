@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -192,9 +192,6 @@
               <label for="catalog-search-input" class="sr-only">Търси продукт</label>
               <input type="search" id="catalog-search-input" class="search-input" placeholder="Търси: Choco Musk, Madinah, килим..." />
             </div>
-            <button type="button" class="icon-btn" id="open-admin-product-btn">
-              + Добави артикул
-            </button>
           </div>
         </div>
 
@@ -295,8 +292,8 @@
           <ul class="footer-links">
             <li><a href="#perfumes-section">Муск Парфюми за мазане — 10.00 €</a></li>
             <li><a href="#rugs-section">Кадифени Килими — 15.00 €</a></li>
-            <li><button type="button" class="footer-link-btn" id="footer-orders-btn">Моите поръчки</button></li>
-            <li><button type="button" class="footer-link-btn" id="footer-admin-btn">+ Добави нов артикул (Админ)</button></li>
+            <li><button type="button" class="footer-link-btn" id="footer-orders-btn">Моите поръчки &amp; Статус</button></li>
+            <li><a href="admin.html" id="footer-admin-link">Админ панел (Вход)</a></li>
           </ul>
         </div>
 
@@ -436,7 +433,7 @@
     </div>
   </aside>
 
-  <!-- Center Modal (Quick View / Order Confirmation / My Orders / Store Admin) -->
+  <!-- Center Modal (Quick View / Order Confirmation / My Orders) -->
   <div class="modal-wrap" id="center-modal-wrap" role="dialog" aria-modal="true" aria-labelledby="modal-aria-title">
     <div class="modal-dialog" id="center-modal-dialog"></div>
   </div>
@@ -444,6 +441,6 @@
   <!-- Toast Notifications -->
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
