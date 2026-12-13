@@ -1,5 +1,5 @@
 """
-НУР БУТИК — Cloud Order & Admin API Server
+НУР ПАЗАР — Cloud Order & Admin API Server
 Persists all customer orders, product overrides/additions, and salted PBKDF2 admin
 credentials to a private GitHub repository snapshot while serving instant responses
 from memory + local cache.
@@ -31,7 +31,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-logger = logging.getLogger("nur_butik")
+logger = logging.getLogger("nur_pazar")
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 LOCAL_CACHE_PATH = Path(os.environ.get("NUR_LOCAL_DB_PATH", "/tmp/nur_db_snapshot.json"))
@@ -135,7 +135,7 @@ class StoreState:
         headers = {
             "Authorization": f"Bearer {GITHUB_PAT}",
             "Accept": "application/vnd.github+json",
-            "User-Agent": "nur-butik-server",
+            "User-Agent": "nur-pazar-server",
         }
         url = f"https://api.github.com/repos/{GITHUB_DB_REPO}/contents/{GITHUB_DB_FILE}"
         try:
@@ -177,7 +177,7 @@ class StoreState:
             logger.error("Failed loading remote snapshot: %s", exc)
             return self.load_local()
 
-    async def sync_to_github(self, commit_msg: str = "chore: sync Nur Butik store state") -> None:
+    async def sync_to_github(self, commit_msg: str = "chore: sync Nur Pazar store state") -> None:
         self.save_local()
         if not GITHUB_PAT or not GITHUB_DB_REPO:
             return
@@ -186,7 +186,7 @@ class StoreState:
             headers = {
                 "Authorization": f"Bearer {GITHUB_PAT}",
                 "Accept": "application/vnd.github+json",
-                "User-Agent": "nur-butik-server",
+                "User-Agent": "nur-pazar-server",
             }
             url = f"https://api.github.com/repos/{GITHUB_DB_REPO}/contents/{GITHUB_DB_FILE}"
 
@@ -244,7 +244,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="НУР БУТИК API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="НУР ПАЗАР API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -500,7 +500,7 @@ async def send_telegram_order_alert(order: Dict[str, Any], is_test: bool = False
 
     if is_test:
         text = (
-            "✅ НУР БУТИК — Тестово известие!\n"
+            "✅ НУР ПАЗАР — Тестово известие!\n"
             "Връзката с Админ панела работи успешно. Ще получавате мигновено съобщение тук при всяка нова поръчка."
         )
     else:
@@ -512,7 +512,7 @@ async def send_telegram_order_alert(order: Dict[str, Any], is_test: bool = False
         bgn = float(order.get("subtotalEur", 0)) * BGN_PER_EUR
         note_line = f"\n📝 Бележка: {cust.get('note')}" if cust.get("note") else ""
         text = (
-            f"🛍 НОВА ПОРЪЧКА {order.get('orderNumber')} — НУР БУТИК\n"
+            f"🛍 НОВА ПОРЪЧКА {order.get('orderNumber')} — НУР ПАЗАР\n"
             f"🕒 {order.get('createdAt')}\n"
             f"👤 {cust.get('name')} | 📞 {cust.get('phone')}\n"
             f"📍 {order.get('deliveryLabel')}: {cust.get('city')}, {cust.get('office')}"
@@ -543,7 +543,7 @@ async def send_telegram_order_alert(order: Dict[str, Any], is_test: bool = False
 async def api_health():
     return {
         "ok": True,
-        "store": "НУР БУТИК",
+        "store": "НУР ПАЗАР",
         "persistentRepo": bool(GITHUB_PAT and GITHUB_DB_REPO),
         "lastSyncedAt": STORE.last_synced_at,
     }

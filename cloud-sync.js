@@ -1,8 +1,8 @@
 /* ==========================================================================
-   НУР БУТИК — End-to-End Encrypted (ECDH P-256 + AES-256-GCM) Cloud Order Sync
+   НУР ПАЗАР — End-to-End Encrypted (ECDH P-256 + AES-256-GCM) Cloud Order Sync
    --------------------------------------------------------------------------
    • Customer orders are encrypted in the browser with ECDH P-256 + AES-256-GCM
-     using the Boutique's Public Key before transmission (zero plaintext PII).
+     using the Store's Public Key before transmission (zero plaintext PII).
    • Only the Admin Password can unwrap (PBKDF2-SHA256 210k + AES-256-GCM)
      the P-256 Private Key to decrypt customer orders in admin.html.
    • Chunk-safe linked-page cloud storage (< 685 bytes per object) + Live SSE
@@ -428,7 +428,7 @@
         method: "POST",
         body: JSON.stringify({
           topic: CLOUD_CONFIG.pushAlertTopic,
-          title: `Нова поръчка ${orderNumber} — НУР БУТИК`,
+          title: `Нова поръчка ${orderNumber} — НУР ПАЗАР`,
           priority: 4,
           tags: ["shopping_bags"],
           message: `Постъпи нова поръчка (${itemCount} бр.) за ${Number(subtotalEur).toFixed(

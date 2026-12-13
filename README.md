@@ -1,5 +1,5 @@
 ---
-title: Nur Butik Musk Perfumes & Rugs
+title: Nur Pazar Musk Perfumes & Rugs
 emoji: 🕌
 colorFrom: yellow
 colorTo: green
@@ -8,7 +8,7 @@ app_file: index.html
 pinned: true
 ---
 
-# НУР БУТИК — Онлайн Магазин за Муск Парфюми за Мазане (10 €) & Килими (15 €)
+# НУР ПАЗАР — Онлайн Магазин за Муск Парфюми за Мазане (10 €) & Килими (15 €)
 
 - **Първа колекция — Муск Парфюми за Мазане (10.00 € / бр.)**: Оригинални концентрирани безалкохолни рол-он парфюми *Al-Rehab Crown Perfumes (6 ml)*: Choco Musk, Musk Al Madinah, Zahrat Hawaii, Diala, Strovolos, Diwan и Blue.
 - **Втора колекция — Кадифени Килими (15.00 € / бр.)**: Мек кремав микроплюш / кадифен килим (сеждаде • ~ 70 × 110 см) с противоплъзгащ гръб със силиконови точки и златисти ресни.

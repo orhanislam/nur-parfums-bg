@@ -1,5 +1,5 @@
 /* ==========================================================================
-   НУР БУТИК — Admin Panel Logic (E2EE Cloud Orders, Econt/Speedy, Stock, Auth)
+   НУР ПАЗАР — Admin Panel Logic (E2EE Cloud Orders, Econt/Speedy, Stock, Auth)
    ========================================================================== */
 
 (function () {
@@ -253,7 +253,7 @@
       state.unsubscribeSse();
       state.unsubscribeSse = null;
     }
-    document.title = "Админ Панел — НУР БУТИК";
+    document.title = "Админ Панел — НУР ПАЗАР";
     showLoginScreen(msg || "");
   }
 
@@ -302,8 +302,8 @@
     const newCount = state.stats.newCount || 0;
     document.title =
       newCount > 0
-        ? `(${newCount} нови) Админ Панел — НУР БУТИК`
-        : "Админ Панел — НУР БУТИК";
+        ? `(${newCount} нови) Админ Панел — НУР ПАЗАР`
+        : "Админ Панел — НУР ПАЗАР";
 
     const navBadge = document.getElementById("nav-new-orders-badge");
     if (navBadge) {
@@ -412,7 +412,7 @@
       .map((i) => `${i.name} x${i.qty}`)
       .join(", ");
     return [
-      `ПОРЪЧКА ${order.orderNumber} — НУР БУТИК`,
+      `ПОРЪЧКА ${order.orderNumber} — НУР ПАЗАР`,
       `Получател: ${cust.name || ""}`,
       `Телефон: ${cust.phone || ""}`,
       `Начин на доставка: ${order.deliveryLabel || "До офис на Еконт / Спиди"}`,
@@ -476,7 +476,7 @@
         const cust = order.customer || {};
         const waDigits = normalizeBgPhoneForWa(cust.phone);
         const waMsg = encodeURIComponent(
-          `Здравейте, ${cust.name}! Свързваме се от НУР БУТИК относно Вашата поръчка ${order.orderNumber} на стойност ${formatEurBgn(
+          `Здравейте, ${cust.name}! Свързваме се от НУР ПАЗАР относно Вашата поръчка ${order.orderNumber} на стойност ${formatEurBgn(
             order.subtotalEur
           )} (+ доставка).`
         );
@@ -778,7 +778,7 @@
     slip.innerHTML = `
       <div style="border-bottom:2px solid #000;padding-bottom:12px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:flex-end;">
         <div>
-          <div style="font-size:24px;font-weight:700;letter-spacing:0.1em;">НУР БУТИК</div>
+          <div style="font-size:24px;font-weight:700;letter-spacing:0.1em;">НУР ПАЗАР</div>
           <div style="font-size:12px;">Арабски Муск Парфюми за Мазане &amp; Кадифени Килими</div>
         </div>
         <div style="text-align:right;">
@@ -1231,7 +1231,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `nur-butik-poruchki-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `nur-pazar-poruchki-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1479,7 +1479,7 @@
           method: "POST",
           body: JSON.stringify({
             topic,
-            title: "Тестово известие — НУР БУТИК",
+            title: "Тестово известие — НУР ПАЗАР",
             priority: 4,
             tags: ["white_check_mark"],
             message: "Връзката работи отлично! Ще получавате известие тук при всяка нова поръчка.",
