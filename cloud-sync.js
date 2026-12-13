@@ -26,12 +26,12 @@
     publicKeyRawB64:
       "BCgv84t1rVsOWNeiJrWtaxsby8ZK7zWo9xu3yxGVWeuVA4PTnZcW20Exgg2U9bH275VYB4ZwmdP/3IVX/Rw4Q70=",
     fallbackWrappedPrivateKey: {
-      s: "djhJuCg+0VYl0yG1c6S/LA==",
-      v: "9amrVyXL34X37QI4",
+      s: "qOyen8gbuI95iIOEchdMPg==",
+      v: "0DVjqlLzyOjMCGrm",
       i: 210000,
-      c: "3YE/NPB+GnZkulQWrMVw2yC3VD43q20VGsW2gik6zzwPe+wxRUrm1xnItx3nAjVtGbOQJt2wpLL/hel/XvoXv7KP5LCvIpi0gBYJtGQefLE25Cn7BCxoVZUwQPNj9TVdtv/+vVKpCvkAhHRvVfmFxdsEBIzQdxCGE5WPgvTAs7R+HUJf+sXr2d9mTV2yK1tsjdYbp+BwhrEjfw==",
-      d: 1,
-      t: 1797182938468,
+      c: "miPcTKKQLWy+rWmU9kJZ2nyjG757Nq9HzxzHe+21zJA6jKh2TtUtbFkPIuIvQw3ESCmDyg7SBZQyxieshTyJSW3vuvA4mxNph7klQrbtoYU6IeqyxHh5S4mQJ8nTJXXiuhikQQQMQx6BOdYtWAi8B5uQad1L3K0/eeptt15uNDfeU006gw5fnajaoOmtounfJzEZTccEQPKdwg==",
+      d: 0,
+      t: 1797202541259,
     },
   };
 
@@ -1100,7 +1100,7 @@
       b64ToBytes(unlockedPkcs8B64)
     );
 
-    const updatedAtMs = Date.now();
+    const updatedAtMs = Math.max(Date.now(), Number(activeWrap.t || 0) + 1);
     const newWrapped = {
       s: bytesToB64(newSalt),
       v: bytesToB64(newIv),
