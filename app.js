@@ -1138,17 +1138,29 @@
     const summaryText = buildOrderSummaryText(order);
     const waUrl = `https://wa.me/?text=${encodeURIComponent(summaryText)}`;
     const discMeta = resolveOrderDiscountMeta(order);
+    const isOfflineQueued = order.synced === false;
 
     openCenterModal(`
       <button type="button" class="close-btn modal-close-floating" data-close-modal="1" aria-label="Затвори">✕</button>
       <div class="modal-padded">
-        <span class="eyebrow-label" style="color:var(--olive-success);margin-bottom:6px;">Поръчката е приета</span>
+        <span class="eyebrow-label" style="color:${
+          isOfflineQueued ? "#b45309" : "var(--olive-success)"
+        };margin-bottom:6px;">${
+          isOfflineQueued ? "Запазена за автоматично изпращане" : "Поръчката е приета"
+        }</span>
         <h2 id="modal-aria-title" style="font-family:var(--font-serif);font-size:31px;margin:0 0 8px;">
           Благодарим Ви, ${escapeHtml(order.customer.name)}!
         </h2>
         <p style="color:var(--ink-secondary);margin:0;">
           Номер на поръчка: <strong>${escapeHtml(order.orderNumber)}</strong> • Изпраща се с опция <strong>Преглед</strong>.
         </p>
+        ${
+          isOfflineQueued
+            ? `<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-size:12.5px;line-height:1.45;">
+                 ⚠️ Интернет връзката прекъсна в момента на изпращане. Поръчката е запазена на устройството Ви и ще се изпрати автоматично веднага щом връзката се възстанови.
+               </div>`
+            : ""
+        }
 
         <div class="receipt-box">
           <div style="display:grid;gap:6px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line-subtle);">
@@ -1232,9 +1244,21 @@
     }
   }
 
-  async function postOrderWithRetry(orderPayload) {
+  async function postOrderWithRetry(orderPayload, maxAttempts = 2) {
     if (!window.NurCloud) throw new Error("Cloud sync module unavailable");
-    return window.NurCloud.createCustomerOrder(orderPayload, "storefront");
+    let lastErr = null;
+    const attempts = Math.max(1, Number(maxAttempts || 2));
+    for (let i = 0; i < attempts; i++) {
+      try {
+        return await window.NurCloud.createCustomerOrder(orderPayload, "storefront");
+      } catch (err) {
+        lastErr = err;
+        if (i + 1 < attempts) {
+          await new Promise((r) => setTimeout(r, 600 * (i + 1)));
+        }
+      }
+    }
+    throw lastErr || new Error("Order sync failed");
   }
 
   async function flushUnsyncedOrders() {
@@ -1661,10 +1685,11 @@
         discountEur: totals.discountEur,
         subtotalEur: totals.subtotalEur,
         status: "new",
+        synced: false,
       };
 
       try {
-        const cloudOrder = await postOrderWithRetry(orderPayload, 3);
+        const cloudOrder = await postOrderWithRetry(orderPayload, 2);
         if (cloudOrder) {
           finalOrder = { ...cloudOrder, synced: true };
         }
@@ -1773,6 +1798,10 @@
       setTimeout(run, 150);
     }
   }
+
+  window.addEventListener("online", () => {
+    flushUnsyncedOrders();
+  });
 
   syncCategoryTabs();
   renderCatalog();

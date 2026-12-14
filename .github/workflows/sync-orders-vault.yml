@@ -123,10 +123,21 @@ jobs:
 
           # 1A. Poll live ntfy orders stream first (rate-limit immune)
           try:
-              for env in poll_ntfy_topic(ORDERS_SSE_TOPIC, "ev_"):
-                  if env["id"] not in existing_order_ids:
-                      vault.setdefault("archivedEvents", []).append(env)
-                      existing_order_ids.add(env["id"])
+              ntfy_order_envs = sorted(
+                  poll_ntfy_topic(ORDERS_SSE_TOPIC, "ev_"),
+                  key=lambda x: int(x.get("ts") or 0),
+              )
+              vault_hashes = vault.setdefault("statusHashes", {})
+              for env in ntfy_order_envs:
+                  st = env.get("st")
+                  if isinstance(st, dict) and st.get("h") and isinstance(st.get("v"), dict):
+                      if vault_hashes.get(st["h"]) != st["v"]:
+                          vault_hashes[st["h"]] = st["v"]
+                          orders_changed = True
+                  clean_env = {k: v for k, v in env.items() if k != "st"}
+                  if clean_env["id"] not in existing_order_ids:
+                      vault.setdefault("archivedEvents", []).append(clean_env)
+                      existing_order_ids.add(clean_env["id"])
                       orders_changed = True
           except Exception as exc:
               print("Orders ntfy poll skipped:", exc)

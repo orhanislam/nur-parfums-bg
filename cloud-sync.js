@@ -459,24 +459,75 @@
     return { relayWrappedKey, eventHeadIds, statusHeadIds };
   }
 
-  function broadcastLiveSse(envelope) {
-    try {
-      fetch("https://ntfy.sh/", {
-        method: "POST",
-        body: JSON.stringify({
-          topic: CLOUD_CONFIG.sseTopic,
-          message: JSON.stringify(envelope),
-        }),
-      }).catch(() => {});
-    } catch {
-      // non-blocking
+  async function publishOrderEnvelopeToNtfy(envelope, statusEntry = null) {
+    if (!CLOUD_CONFIG.sseTopic) return false;
+    const withStatus =
+      statusEntry && statusEntry.h && statusEntry.v
+        ? { ...envelope, st: statusEntry }
+        : envelope;
+    let bodyStr = JSON.stringify(withStatus);
+    if (bodyStr.length > 3800) {
+      bodyStr = JSON.stringify(envelope);
     }
+    if (bodyStr.length > 3980) return false;
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const resp = await fetch(`https://ntfy.sh/${CLOUD_CONFIG.sseTopic}`, {
+          method: "POST",
+          credentials: "omit",
+          cache: "no-store",
+          keepalive: true,
+          body: bodyStr,
+        });
+        if (resp.ok) return true;
+      } catch {
+        // retry once
+      }
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    }
+    return false;
+  }
+
+  async function publishOrderEventDualChannel(envelope, statusEntry = null) {
+    let relayErr = null;
+    const [ntfyOk, relayOk] = await Promise.all([
+      publishOrderEnvelopeToNtfy(envelope, statusEntry),
+      (async () => {
+        try {
+          const envHeadId = await storeChunkedJson(envelope, "nb_ev");
+          const statusHeadId =
+            statusEntry && statusEntry.h && statusEntry.v
+              ? await storeChunkedJson(statusEntry, "nb_st")
+              : null;
+          await mutateEventsIndex((cur) => {
+            cur.e.push(envHeadId);
+            if (statusHeadId) cur.s.push(statusHeadId);
+            return cur;
+          });
+          return true;
+        } catch (err) {
+          relayErr = err;
+          return false;
+        }
+      })(),
+    ]);
+
+    if (!ntfyOk && !relayOk) {
+      throw relayErr || new Error("Грешка при синхронизация на поръчката с облака.");
+    }
+    return { ntfyOk, relayOk };
   }
 
   function sendMobileRingPush(orderNumber, subtotalEur, itemCount) {
     try {
       fetch("https://ntfy.sh/", {
         method: "POST",
+        credentials: "omit",
+        cache: "no-store",
+        keepalive: true,
         body: JSON.stringify({
           topic: CLOUD_CONFIG.pushAlertTopic,
           title: `Нова поръчка ${orderNumber} — НУР ПАЗАР`,
@@ -619,31 +670,32 @@
       updatedAt: 0,
     };
 
-    const [vault, ntfyUpdates, relayCat] = await Promise.all([
+    const [vault, ntfyUpdates] = await Promise.all([
       fetchVaultArchive(),
       pollNtfyCatalogUpdates(),
-      (async () => {
-        try {
-          const catPtr = await getRelayObj(CLOUD_CONFIG.catalogIndexId, true);
-          if (catPtr && catPtr.h) {
-            const decoded = await readChunkedJsonMany([catPtr.h]);
-            if (decoded[0]) {
-              return {
-                customProducts: Array.isArray(decoded[0].customProducts)
-                  ? decoded[0].customProducts
-                  : [],
-                productOverrides: decoded[0].productOverrides || {},
-                catalogSettings: normalizeCatalogSettings(decoded[0].catalogSettings),
-                updatedAt: Number(catPtr.t || decoded[0].updatedAt || 0),
-              };
-            }
-          }
-        } catch {
-          // ignore relay failure
-        }
-        return null;
-      })(),
     ]);
+
+    let relayCat = null;
+    if (unlockedPrivateKey || (!vault && ntfyUpdates.length === 0)) {
+      try {
+        const catPtr = await getRelayObj(CLOUD_CONFIG.catalogIndexId, true);
+        if (catPtr && catPtr.h) {
+          const decoded = await readChunkedJsonMany([catPtr.h]);
+          if (decoded[0]) {
+            relayCat = {
+              customProducts: Array.isArray(decoded[0].customProducts)
+                ? decoded[0].customProducts
+                : [],
+              productOverrides: decoded[0].productOverrides || {},
+              catalogSettings: normalizeCatalogSettings(decoded[0].catalogSettings),
+              updatedAt: Number(catPtr.t || decoded[0].updatedAt || 0),
+            };
+          }
+        }
+      } catch {
+        // ignore relay failure
+      }
+    }
 
     if (vault && vault.publicCatalog) {
       bestCatalog = {
@@ -830,16 +882,31 @@
     const orderNumber =
       payload.orderNumber || `#NUR-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    // Deduct tracked warehouse quantities automatically for real/manual orders (skip demo orders)
-    let stockDeductedMap = {};
+    // Compute planned warehouse stock deduction map without writing before order delivery succeeds
+    const stockDeductedMap = {};
     if (source !== "admin_demo") {
       try {
-        const stockRes = await adjustCatalogStockForItems(items, -1);
-        if (stockRes && stockRes.changed) {
-          stockDeductedMap = stockRes.adjusted;
+        const snapCat = await getPublicCatalog(false);
+        if (snapCat) {
+          for (const item of items) {
+            const pid = String(item.productId || "").trim();
+            const q = Math.max(0, Math.floor(Number(item.qty || 0)));
+            if (!pid || q <= 0) continue;
+            const curOv = (snapCat.productOverrides && snapCat.productOverrides[pid]) || {};
+            const customItem = (snapCat.customProducts || []).find((cp) => cp.id === pid);
+            const rawStock =
+              curOv.stockQty !== undefined
+                ? curOv.stockQty
+                : customItem && customItem.stockQty !== undefined
+                ? customItem.stockQty
+                : null;
+            if (normalizeStockQty(rawStock) !== null) {
+              stockDeductedMap[pid] = (stockDeductedMap[pid] || 0) + q;
+            }
+          }
         }
       } catch {
-        // Never block order placement if stock write transiently fails
+        // non-blocking
       }
     }
 
@@ -895,13 +962,9 @@
     });
     memoryEnvelopes.set(envelope.id, envelope);
 
-    const envHeadId = await storeChunkedJson(envelope, "nb_ev");
-
-    let statusHeadId = null;
     const statusHash = await getOrderLookupHash(orderNumber, orderObj.customer.phone);
-    if (statusHash) {
-      statusHeadId = await storeChunkedJson(
-        {
+    const statusEntry = statusHash
+      ? {
           h: statusHash,
           v: {
             orderNumber,
@@ -914,18 +977,19 @@
             subtotalEur,
             items: items.map((i) => ({ name: i.name, qty: i.qty, priceEur: i.priceEur })),
           },
-        },
-        "nb_st"
-      );
+        }
+      : null;
+
+    await publishOrderEventDualChannel(envelope, statusEntry);
+
+    if (source !== "admin_demo") {
+      try {
+        await adjustCatalogStockForItems(items, -1);
+      } catch {
+        // Order already delivered; stock sync failure is non-blocking
+      }
     }
 
-    await mutateEventsIndex((cur) => {
-      cur.e.push(envHeadId);
-      if (statusHeadId) cur.s.push(statusHeadId);
-      return cur;
-    });
-
-    broadcastLiveSse(envelope);
     if (source === "storefront") {
       sendMobileRingPush(orderNumber, subtotalEur, totalQty);
     }
@@ -937,27 +1001,49 @@
     if (!Array.isArray(lookups) || lookups.length === 0) return [];
     const mergedHashes = {};
 
-    const vault = await fetchVaultArchive();
+    const [vault, liveEnvelopes] = await Promise.all([
+      fetchVaultArchive(),
+      pollNtfyTopicEnvelopes(CLOUD_CONFIG.sseTopic, "ev_"),
+    ]);
     if (vault && vault.statusHashes) {
       Object.assign(mergedHashes, vault.statusHashes);
     }
 
-    try {
-      const { statusHeadIds } = await collectAllRelayIds();
-      const statusEntries = await readChunkedJsonMany(statusHeadIds);
-      for (const entry of statusEntries) {
-        if (entry && entry.h && entry.v) {
-          mergedHashes[entry.h] = entry.v;
-        }
+    const wantedHashes = [];
+    for (const item of lookups) {
+      const h = await getOrderLookupHash(item.orderNumber, item.phoneLast4);
+      if (h) wantedHashes.push(h);
+    }
+
+    for (const env of liveEnvelopes.sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0))) {
+      if (env && env.st && env.st.h && env.st.v) {
+        mergedHashes[env.st.h] = env.st.v;
       }
-    } catch {
-      // fallback to vault
+    }
+
+    if (!vault || wantedHashes.some((h) => !mergedHashes[h])) {
+      try {
+        const { statusHeadIds } = await collectAllRelayIds();
+        const statusEntries = await readChunkedJsonMany(statusHeadIds);
+        for (const entry of statusEntries) {
+          if (entry && entry.h && entry.v) {
+            mergedHashes[entry.h] = entry.v;
+          }
+        }
+        // Re-apply newer live ntfy status entries on top
+        for (const env of liveEnvelopes) {
+          if (env && env.st && env.st.h && env.st.v) {
+            mergedHashes[env.st.h] = env.st.v;
+          }
+        }
+      } catch {
+        // fallback to vault + ntfy
+      }
     }
 
     const found = [];
-    for (const item of lookups) {
-      const h = await getOrderLookupHash(item.orderNumber, item.phoneLast4);
-      if (h && mergedHashes[h]) {
+    for (const h of wantedHashes) {
+      if (mergedHashes[h]) {
         found.push(mergedHashes[h]);
       }
     }
@@ -1300,46 +1386,35 @@
     });
     memoryEnvelopes.set(envelope.id, envelope);
 
-    const envHeadId = await storeChunkedJson(envelope, "nb_ev");
-
-    let statusHeadId = null;
+    let statusEntry = null;
     if (existingOrder && existingOrder.orderNumber) {
       const ph = patch.customerPhone || existingOrder.customer?.phone || "";
       const statusHash = await getOrderLookupHash(existingOrder.orderNumber, ph);
       if (statusHash) {
-        statusHeadId = await storeChunkedJson(
-          {
-            h: statusHash,
-            v: {
-              orderNumber: existingOrder.orderNumber,
-              createdAt: existingOrder.createdAt,
-              status: patch.status ?? existingOrder.status ?? "new",
-              courier: patch.courier ?? existingOrder.courier ?? "econt",
-              trackingNumber:
-                patch.trackingNumber ?? existingOrder.trackingNumber ?? "",
-              itemsSubtotalEur:
-                existingOrder.itemsSubtotalEur ?? existingOrder.subtotalEur,
-              discountEur: existingOrder.discountEur ?? 0,
-              subtotalEur: existingOrder.subtotalEur,
-              items: (existingOrder.items || []).map((i) => ({
-                name: i.name,
-                qty: i.qty,
-                priceEur: i.priceEur,
-              })),
-            },
+        statusEntry = {
+          h: statusHash,
+          v: {
+            orderNumber: existingOrder.orderNumber,
+            createdAt: existingOrder.createdAt,
+            status: patch.status ?? existingOrder.status ?? "new",
+            courier: patch.courier ?? existingOrder.courier ?? "econt",
+            trackingNumber:
+              patch.trackingNumber ?? existingOrder.trackingNumber ?? "",
+            itemsSubtotalEur:
+              existingOrder.itemsSubtotalEur ?? existingOrder.subtotalEur,
+            discountEur: existingOrder.discountEur ?? 0,
+            subtotalEur: existingOrder.subtotalEur,
+            items: (existingOrder.items || []).map((i) => ({
+              name: i.name,
+              qty: i.qty,
+              priceEur: i.priceEur,
+            })),
           },
-          "nb_st"
-        );
+        };
       }
     }
 
-    await mutateEventsIndex((cur) => {
-      cur.e.push(envHeadId);
-      if (statusHeadId) cur.s.push(statusHeadId);
-      return cur;
-    });
-
-    broadcastLiveSse(envelope);
+    await publishOrderEventDualChannel(envelope, statusEntry);
 
     // Sync warehouse stock automatically when order transitions to/from 'cancelled'
     let stockDeltaDirection = 0;
@@ -1384,13 +1459,7 @@
     });
     memoryEnvelopes.set(envelope.id, envelope);
 
-    const envHeadId = await storeChunkedJson(envelope, "nb_ev");
-    await mutateEventsIndex((cur) => {
-      cur.e.push(envHeadId);
-      return cur;
-    });
-
-    broadcastLiveSse(envelope);
+    await publishOrderEventDualChannel(envelope, null);
 
     let stockDeltaDirection = 0;
     let stockAdjusted = {};
