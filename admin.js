@@ -129,6 +129,11 @@
     unsubscribeVisitorsSse: null,
     knownOrderIds: new Set(),
     visits: [],
+    hiddenVisits: [],
+    blockedDevices: [],
+    cityOverrides: {},
+    cityOverridesByVid: {},
+    currentDeviceProfile: null,
     visitorAnalytics: null,
     visitorPeriodFilter: "all",
     visitorChartRange: "today",
@@ -273,6 +278,10 @@
       state.unsubscribeVisitorsSse = null;
     }
     state.visits = [];
+    state.hiddenVisits = [];
+    state.blockedDevices = [];
+    state.cityOverrides = {};
+    state.cityOverridesByVid = {};
     state.visitorAnalytics = null;
     state.knownVisitIds.clear();
     state.freshLiveVisitIds.clear();
@@ -280,24 +289,45 @@
     showLoginScreen(msg || "");
   }
 
+  function applyVisitorResponseToState(visRes, isLiveArrival) {
+    if (!visRes || !visRes.ok) return;
+    const incoming = visRes.visits || [];
+
+    if (isLiveArrival && state.knownVisitIds.size > 0) {
+      for (const v of incoming) {
+        if (!state.knownVisitIds.has(v.id)) {
+          state.freshLiveVisitIds.add(v.id);
+        }
+      }
+    }
+
+    state.visits = incoming;
+    state.hiddenVisits = visRes.hiddenVisits || [];
+    state.blockedDevices = visRes.blockedDevices || [];
+    state.cityOverrides = visRes.cityOverrides || {};
+    state.cityOverridesByVid = visRes.cityOverridesByVid || {};
+    state.knownVisitIds = new Set(incoming.map((v) => v.id));
+    state.visitorAnalytics = visRes.analytics || null;
+  }
+
+  async function ensureCurrentDeviceProfile() {
+    if (state.currentDeviceProfile || !window.NurCloud?.computeCurrentDeviceProfile) return;
+    try {
+      state.currentDeviceProfile = await window.NurCloud.computeCurrentDeviceProfile();
+    } catch {
+      // ignore
+    }
+  }
+
   async function loadVisitorsData(isLiveArrival = false) {
     if (!window.NurCloud?.adminLoadVisitors || !window.NurCloud?.isAdminUnlocked()) return;
     try {
-      const visRes = await window.NurCloud.adminLoadVisitors();
+      const [visRes] = await Promise.all([
+        window.NurCloud.adminLoadVisitors(),
+        ensureCurrentDeviceProfile(),
+      ]);
       if (!visRes) return;
-      const incoming = visRes.visits || [];
-
-      if (isLiveArrival && state.knownVisitIds.size > 0) {
-        for (const v of incoming) {
-          if (!state.knownVisitIds.has(v.id)) {
-            state.freshLiveVisitIds.add(v.id);
-          }
-        }
-      }
-
-      state.visits = incoming;
-      state.knownVisitIds = new Set(incoming.map((v) => v.id));
-      state.visitorAnalytics = visRes.analytics || null;
+      applyVisitorResponseToState(visRes, isLiveArrival);
       renderVisitorsNavBadge();
       renderVisitorsDashboard();
     } catch {
@@ -312,6 +342,7 @@
         window.NurCloud.adminLoadVisitors
           ? window.NurCloud.adminLoadVisitors().catch(() => null)
           : Promise.resolve(null),
+        ensureCurrentDeviceProfile(),
       ]);
 
       if (isLiveEvent && state.knownOrderIds.size > 0) {
@@ -330,9 +361,7 @@
       state.sync = data.sync || state.sync;
 
       if (visRes && visRes.ok) {
-        state.visits = visRes.visits || [];
-        state.knownVisitIds = new Set(state.visits.map((v) => v.id));
-        state.visitorAnalytics = visRes.analytics || null;
+        applyVisitorResponseToState(visRes, false);
       }
 
       showDashboardScreen();
@@ -1349,6 +1378,7 @@
   }
 
   function getVisitsByPeriod(periodKey) {
+    if (periodKey === "hidden") return state.hiddenVisits || [];
     const a = state.visitorAnalytics;
     if (!a || periodKey === "all") return state.visits;
     const fs = a.filterSets || {};
@@ -1380,10 +1410,162 @@
     });
   }
 
+  function isVidBlocked(vid) {
+    if (!vid) return false;
+    return (state.blockedDevices || []).some((b) => b.vid === vid);
+  }
+
+  function renderOwnerDeviceControlBar() {
+    const box = document.getElementById("owner-device-control-box");
+    if (!box) return;
+
+    const prof = state.currentDeviceProfile;
+    if (!prof) {
+      box.innerHTML = `
+        <div class="owner-device-info">
+          <div class="owner-device-title">📱 Проверка на Вашето текущо устройство...</div>
+          <div class="owner-device-sub">Зареждане на локация и идентификатор без бисквитки.</div>
+        </div>
+      `;
+      return;
+    }
+
+    const ov =
+      (prof.ip && state.cityOverrides && state.cityOverrides[prof.ip]) ||
+      (prof.vid && state.cityOverridesByVid && state.cityOverridesByVid[prof.vid]) ||
+      null;
+    const effectiveCity = (ov && ov.ci) || prof.ci || "Неуточнен град";
+    const effectiveCountry = (ov && ov.cn) || prof.cn || "България";
+    const effectiveFlag = (ov && ov.flag) || prof.flag || "🇧🇬";
+    const localBlocked = Boolean(window.NurCloud?.isLocalOwnerDeviceBlocked?.());
+    const cloudBlocked = isVidBlocked(prof.vid);
+    const isBlocked = localBlocked || cloudBlocked;
+
+    box.classList.toggle("is-blocked", isBlocked);
+
+    const statusBadge = isBlocked
+      ? `<span class="status-pill st-cancelled" style="text-transform:none;">🚫 Скрито (не се вижда и не брои гледания)</span>`
+      : `<span class="status-pill st-delivered" style="text-transform:none;">● Видимо (записва се при влизане)</span>`;
+
+    const quickVarnaBtn =
+      effectiveCity !== "Варна"
+        ? `<button type="button" class="btn-secondary" id="pin-my-wifi-varna-btn" style="min-height:36px;padding:0 12px;font-size:12.5px;">
+             📍 Задай град: Варна
+           </button>`
+        : "";
+
+    box.innerHTML = `
+      <div class="owner-device-info">
+        <div class="owner-device-title">
+          <span>${getDeviceIcon(prof.dev)} Моето устройство (#${escapeHtml(prof.vid)})</span>
+          ${statusBadge}
+        </div>
+        <div class="owner-device-sub">
+          Текущ Wi-Fi / Мрежа: <strong>${escapeHtml(effectiveFlag)} ${escapeHtml(
+      effectiveCity
+    )}, ${escapeHtml(effectiveCountry)}</strong>
+          ${prof.isp ? ` • ${escapeHtml(prof.isp)}` : ""}
+          ${prof.ip ? ` • IP: ${escapeHtml(prof.ip)}` : ""}
+        </div>
+      </div>
+
+      <div class="owner-device-actions">
+        ${quickVarnaBtn}
+        <button type="button" class="micro-action-btn" id="edit-my-wifi-city-btn" style="height:36px;padding:0 11px;font-size:12px;">
+          📍 Смени моя град
+        </button>
+        <button
+          type="button"
+          class="${isBlocked ? "btn-secondary" : "btn-primary"}"
+          id="toggle-block-my-device-btn"
+          style="min-height:36px;padding:0 14px;font-size:12.5px;"
+        >
+          ${isBlocked ? "✓ Отблокирай моя телефон" : "🚫 Блокирай моя телефон"}
+        </button>
+      </div>
+    `;
+  }
+
+  function openCityOverrideModal({ ip, vid, currentCity, currentCountry = "България", currentCc = "BG" }) {
+    const suggested = currentCity && currentCity !== "София" ? currentCity : "Варна";
+    const presetCities = ["Варна", "София", "Пловдив", "Бургас", "Русе", "Шумен", "Стара Загора", "Кърджали"];
+
+    openModal(`
+      <button type="button" class="close-btn modal-close-floating" data-close-modal="1" aria-label="Затвори">✕</button>
+      <div class="modal-padded">
+        <span class="eyebrow-label" style="margin-bottom:4px;">Точна локация за Wi-Fi мрежа / устройство</span>
+        <h2 style="font-family:var(--font-serif);font-size:27px;margin:0 0 8px;">
+          Задай точен град за #${escapeHtml(vid || "")}
+        </h2>
+        <p style="font-size:13.5px;color:var(--ink-secondary);margin:0 0 14px;">
+          Когато български Wi-Fi оператор (Vivacom / A1 / Yettel) регистрира IP адреса си в централата в София, тук можете да зададете реалния град (напр. <strong>Варна</strong>) за всички минали и бъдещи влизания от този Wi-Fi / телефон.
+        </p>
+
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+          ${presetCities
+            .map(
+              (c) =>
+                `<button type="button" class="micro-action-btn" data-city-preset="${escapeHtml(
+                  c
+                )}" style="font-weight:700;">${escapeHtml(c)}</button>`
+            )
+            .join("")}
+        </div>
+
+        <form id="city-override-form" style="display:grid;gap:12px;">
+          <div>
+            <label class="field-label" for="co-city-inp">Град *</label>
+            <input type="text" id="co-city-inp" class="form-input" value="${escapeHtml(
+              suggested
+            )}" placeholder="напр. Варна" required />
+          </div>
+          <div style="font-size:12px;color:var(--ink-muted);">
+            Обвързва се криптирано с ${ip ? `IP: <strong>${escapeHtml(ip)}</strong> и ` : ""}Устройство <strong>#${escapeHtml(
+      vid
+    )}</strong>.
+          </div>
+          <div style="display:flex;gap:10px;justify-content:flex-end;">
+            <button type="button" class="btn-secondary" data-close-modal="1">Отказ</button>
+            <button type="submit" class="btn-primary">Запази града</button>
+          </div>
+        </form>
+      </div>
+    `);
+
+    document.querySelectorAll("[data-city-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const inp = document.getElementById("co-city-inp");
+        if (inp) inp.value = btn.getAttribute("data-city-preset") || "Варна";
+      });
+    });
+
+    document.getElementById("city-override-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const newCity = (document.getElementById("co-city-inp")?.value || "").trim();
+      if (!newCity) return;
+      try {
+        await window.NurCloud.adminSetVisitorCityOverride({
+          ip,
+          vid,
+          city: newCity,
+          countryCode: currentCc || "BG",
+          countryName: currentCountry || "България",
+        });
+        closeModal();
+        await loadVisitorsData(false);
+        showToast(`Локацията е обновена на: ${newCity}!`);
+      } catch (err) {
+        showToast(err.message || "Грешка при запис на града.");
+      }
+    });
+  }
+
   function renderVisitorsDashboard() {
     const a = state.visitorAnalytics;
     const todayEl = document.getElementById("vis-kpi-today");
     if (!todayEl) return;
+
+    renderOwnerDeviceControlBar();
 
     const todayViews = a ? a.todayViews || 0 : 0;
     const todayUnique = a ? a.todayUnique || 0 : 0;
@@ -1531,12 +1713,14 @@
   }
 
   function renderVisitorsPeriodPills() {
+    const hiddenCount = (state.hiddenVisits || []).length;
     const counts = {
       all: state.visits.length,
       today: getVisitsByPeriod("today").length,
       week: getVisitsByPeriod("week").length,
       month: getVisitsByPeriod("month").length,
       year: getVisitsByPeriod("year").length,
+      hidden: hiddenCount,
     };
     const labels = {
       all: "Всички",
@@ -1544,7 +1728,16 @@
       week: "Седмица",
       month: "Месец",
       year: "Година",
+      hidden: "👁 Скрити мои",
     };
+
+    const hiddenPill = document.getElementById("vis-hidden-pill");
+    if (hiddenPill) {
+      hiddenPill.style.display =
+        hiddenCount > 0 || (state.blockedDevices || []).length > 0 || state.visitorPeriodFilter === "hidden"
+          ? "inline-flex"
+          : "none";
+    }
 
     document.querySelectorAll("[data-vis-period]").forEach((btn) => {
       const key = btn.getAttribute("data-vis-period");
@@ -1558,15 +1751,32 @@
     if (!listEl) return;
 
     const filtered = getFilteredVisits();
+    const isHiddenTab = state.visitorPeriodFilter === "hidden";
 
-    if (state.visits.length === 0) {
+    if (!isHiddenTab && state.visits.length === 0) {
+      const hasHidden = (state.hiddenVisits || []).length > 0;
       listEl.innerHTML = `
         <div class="admin-panel-card" style="text-align:center;padding:42px 22px;">
-          <p style="font-family:var(--font-serif);font-size:26px;margin:0 0 8px;">Очакване на първите посетители</p>
-          <p style="color:var(--ink-secondary);max-width:520px;margin:0 auto 18px;font-size:14px;">
-            Всеки човек, който отвори магазина, се записва автоматично тук с точен час, град, държава, източник (TikTok, Instagram, Google, Директно) и устройство — <strong>100% без изискване на бисквитки (cookies)</strong>.
+          <p style="font-family:var(--font-serif);font-size:26px;margin:0 0 8px;">${
+            hasHidden
+              ? "Вашият телефон е скрит успешно — очакване на клиентски посещения"
+              : "Очакване на първите посетители"
+          }</p>
+          <p style="color:var(--ink-secondary);max-width:540px;margin:0 auto 18px;font-size:14px;">
+            ${
+              hasHidden
+                ? `Имате ${state.hiddenVisits.length} скрити Ваши тестови влизания (не се броят в статистиката). Всеки реален клиент ще се показва автоматично тук.`
+                : "Всеки човек, който отвори магазина, се записва автоматично тук с точен час, град, държава, източник (TikTok, Instagram, Google, Директно) и устройство — <strong>100% без изискване на бисквитки (cookies)</strong>."
+            }
           </p>
-          <a href="index.html" target="_blank" rel="noopener" class="btn-primary">Отвори магазина за тест ↗</a>
+          <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+            ${
+              hasHidden
+                ? `<button type="button" class="btn-secondary" data-show-hidden-visits="1">👁 Виж моите скрити влизания (${state.hiddenVisits.length})</button>`
+                : ""
+            }
+            <a href="index.html" target="_blank" rel="noopener" class="btn-primary">Отвори магазина ↗</a>
+          </div>
         </div>
       `;
       return;
@@ -1585,10 +1795,12 @@
 
     const visibleRows = filtered.slice(0, state.visitorDisplayLimit);
     const remaining = filtered.length - visibleRows.length;
+    const myVid = state.currentDeviceProfile ? state.currentDeviceProfile.vid : "";
 
     const rowsHtml = visibleRows
       .map((v) => {
         const isLive = state.freshLiveVisitIds.has(v.id);
+        const isMe = Boolean(myVid && v.vid === myVid);
         const locTitle = v.ci ? `${v.ci}, ${v.cn}` : v.cn || "Неизвестна локация";
         const locSubParts = [];
         if (v.rg && v.rg !== v.ci) locSubParts.push(`Обл. ${v.rg}`);
@@ -1600,6 +1812,10 @@
           Number(v.visitNumber || 1) > 1
             ? `<span class="vis-repeat-badge">Посещение №${Number(v.visitNumber)}</span>`
             : `<span class="vis-rel-tag" style="background:var(--olive-bg);color:var(--olive-success);">Нов</span>`;
+
+        const meTag = isMe
+          ? `<span class="vis-rel-tag" style="background:hsla(38,58%,52%,0.22);color:var(--ink-primary);">Моето устройство</span>`
+          : "";
 
         const devLineParts = [
           `${getDeviceIcon(v.dev)} ${v.os || "Устройство"}`,
@@ -1629,21 +1845,55 @@
               <div class="vis-who-main">
                 <span class="vis-id-badge">Посетител #${escapeHtml(v.vid)}</span>
                 ${visitBadge}
+                ${meTag}
               </div>
               <div class="vis-who-sub">${escapeHtml(devLineParts.join(" • "))}</div>
             </div>
 
             <div class="visitor-log-col-src">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span class="vis-src-pill ${getSourceBadgeCls(v.src)}">${escapeHtml(v.src)}</span>
-                ${
-                  v.ref && v.ref !== "Директно отваряне" && v.ref.toLowerCase() !== String(v.src).toLowerCase()
-                    ? `<span style="font-size:11.5px;color:var(--ink-muted);">${escapeHtml(v.ref)}</span>`
-                    : ""
-                }
+              <div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span class="vis-src-pill ${getSourceBadgeCls(v.src)}">${escapeHtml(v.src)}</span>
+                  ${
+                    v.ref && v.ref !== "Директно отваряне" && v.ref.toLowerCase() !== String(v.src).toLowerCase()
+                      ? `<span style="font-size:11.5px;color:var(--ink-muted);">${escapeHtml(v.ref)}</span>`
+                      : ""
+                  }
+                </div>
+                <div style="font-size:12px;color:var(--ink-secondary);margin-top:3px;">
+                  Страница: <strong>${escapeHtml(v.pg || "/")}</strong>
+                </div>
               </div>
-              <div style="font-size:12px;color:var(--ink-secondary);margin-top:3px;">
-                Страница: <strong>${escapeHtml(v.pg || "/")}</strong>
+
+              <div class="vis-row-actions">
+                <button
+                  type="button"
+                  class="micro-action-btn"
+                  data-vis-set-city="${escapeHtml(v.id)}"
+                  title="Задай точен град за този Wi-Fi / IP (напр. Варна)"
+                >
+                  📍 Град
+                </button>
+                <button
+                  type="button"
+                  class="micro-action-btn"
+                  data-vis-toggle-block="${escapeHtml(v.vid)}"
+                  data-vis-block-ip="${escapeHtml(v.ip || "")}"
+                  data-vis-block-os="${escapeHtml(v.os || "")}"
+                  data-vis-currently-blocked="${v.isBlockedOwner ? "1" : "0"}"
+                  title="${v.isBlockedOwner ? "Показвай отново това устройство" : "Блокирай това устройство да не се отчита"}"
+                >
+                  ${v.isBlockedOwner ? "✓ Отблокирай" : "🚫 Скрий тел."}
+                </button>
+                <button
+                  type="button"
+                  class="micro-action-btn"
+                  data-vis-delete="${escapeHtml(v.id)}"
+                  style="color:var(--crimson-error);"
+                  title="Изтрий този запис"
+                >
+                  🗑
+                </button>
               </div>
             </div>
           </article>
@@ -1841,9 +2091,76 @@
       renderVisitorsList();
     });
 
-    document.getElementById("admin-visitors-list")?.addEventListener("click", (e) => {
+    document.getElementById("owner-device-control-box")?.addEventListener("click", async (e) => {
+      const prof = state.currentDeviceProfile;
+      if (!prof) return;
+
+      if (e.target.closest("#pin-my-wifi-varna-btn")) {
+        try {
+          await window.NurCloud.adminSetVisitorCityOverride({
+            ip: prof.ip,
+            vid: prof.vid,
+            city: "Варна",
+            countryCode: "BG",
+            countryName: "България",
+          });
+          await loadVisitorsData(false);
+          showToast("Вашият Wi-Fi / телефон вече се отчита като: 🇧🇬 Варна, България!");
+        } catch (err) {
+          showToast(err.message || "Грешка при промяна на града.");
+        }
+        return;
+      }
+
+      if (e.target.closest("#edit-my-wifi-city-btn")) {
+        const ov =
+          (prof.ip && state.cityOverrides && state.cityOverrides[prof.ip]) ||
+          (prof.vid && state.cityOverridesByVid && state.cityOverridesByVid[prof.vid]) ||
+          null;
+        openCityOverrideModal({
+          ip: prof.ip,
+          vid: prof.vid,
+          currentCity: (ov && ov.ci) || prof.ci || "Варна",
+          currentCountry: (ov && ov.cn) || prof.cn || "България",
+          currentCc: (ov && ov.cc) || prof.cc || "BG",
+        });
+        return;
+      }
+
+      if (e.target.closest("#toggle-block-my-device-btn")) {
+        const localBlocked = Boolean(window.NurCloud?.isLocalOwnerDeviceBlocked?.());
+        const cloudBlocked = isVidBlocked(prof.vid);
+        const nextBlocked = !(localBlocked || cloudBlocked);
+        try {
+          await window.NurCloud.adminSetDeviceBlocked({
+            vid: prof.vid,
+            ip: prof.ip,
+            label: prof.os || "Моят телефон",
+            blocked: nextBlocked,
+            isThisDevice: true,
+          });
+          await loadVisitorsData(false);
+          showToast(
+            nextBlocked
+              ? "Вашият телефон е блокиран — повече няма да се вижда и да брои гледания!"
+              : "Вашият телефон отново е видим (за тест)."
+          );
+        } catch (err) {
+          showToast(err.message || "Грешка при промяна на статуса.");
+        }
+      }
+    });
+
+    document.getElementById("admin-visitors-list")?.addEventListener("click", async (e) => {
       if (e.target.closest("[data-load-more-visitors]")) {
         state.visitorDisplayLimit += 100;
+        renderVisitorsList();
+        return;
+      }
+      if (e.target.closest("[data-show-hidden-visits]")) {
+        state.visitorPeriodFilter = "hidden";
+        state.visitorDisplayLimit = 60;
+        renderVisitorsPeriodPills();
         renderVisitorsList();
         return;
       }
@@ -1855,6 +2172,68 @@
         if (inp) inp.value = "";
         renderVisitorsPeriodPills();
         renderVisitorsList();
+        return;
+      }
+
+      const cityBtn = e.target.closest("[data-vis-set-city]");
+      if (cityBtn) {
+        const visitId = cityBtn.getAttribute("data-vis-set-city");
+        const allItems = [...state.visits, ...(state.hiddenVisits || [])];
+        const target = allItems.find((x) => x.id === visitId);
+        if (target) {
+          openCityOverrideModal({
+            ip: target.ip,
+            vid: target.vid,
+            currentCity: target.ci || "Варна",
+            currentCountry: target.cn || "България",
+            currentCc: target.cc || "BG",
+          });
+        }
+        return;
+      }
+
+      const blockBtn = e.target.closest("[data-vis-toggle-block]");
+      if (blockBtn) {
+        const vid = blockBtn.getAttribute("data-vis-toggle-block") || "";
+        const ip = blockBtn.getAttribute("data-vis-block-ip") || "";
+        const osLabel = blockBtn.getAttribute("data-vis-block-os") || "Устройство";
+        const currentlyBlocked = blockBtn.getAttribute("data-vis-currently-blocked") === "1";
+        const nextBlocked = !currentlyBlocked;
+        const isMe = Boolean(state.currentDeviceProfile && state.currentDeviceProfile.vid === vid);
+        try {
+          await window.NurCloud.adminSetDeviceBlocked({
+            vid,
+            ip,
+            label: osLabel,
+            blocked: nextBlocked,
+            isThisDevice: isMe,
+          });
+          if (!nextBlocked && state.visitorPeriodFilter === "hidden" && (state.hiddenVisits || []).length <= 1) {
+            state.visitorPeriodFilter = "all";
+          }
+          await loadVisitorsData(false);
+          showToast(
+            nextBlocked
+              ? `Устройство #${vid} е скрито и не се брои в гледанията.`
+              : `Устройство #${vid} отново е видимо.`
+          );
+        } catch (err) {
+          showToast(err.message || "Грешка.");
+        }
+        return;
+      }
+
+      const delBtn = e.target.closest("[data-vis-delete]");
+      if (delBtn) {
+        const visitId = delBtn.getAttribute("data-vis-delete");
+        if (!visitId) return;
+        try {
+          await window.NurCloud.adminDeleteSingleVisit(visitId);
+          await loadVisitorsData(false);
+          showToast("Записът за посещението е изтрит.");
+        } catch (err) {
+          showToast(err.message || "Грешка при изтриване.");
+        }
       }
     });
 

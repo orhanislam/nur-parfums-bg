@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
   <!-- 1. Login Gate -->
@@ -222,6 +222,9 @@
             </div>
           </div>
 
+          <!-- Owner Phone Exclusion & Wi-Fi Exact City Pinning Bar -->
+          <div id="owner-device-control-box" class="owner-device-bar"></div>
+
           <!-- 5 Time-Horizon KPI Cards: Today, Week, Month, Year, All-Time Total -->
           <div class="visitors-kpi-strip">
             <div class="admin-kpi-box kpi-highlight-box">
@@ -286,11 +289,12 @@
           <!-- Filter & Search Bar for Every Single Visitor Record -->
           <div class="admin-controls-bar" style="margin-top:20px;">
             <div class="admin-filter-pills" id="visitors-period-filters">
-              <button type="button" class="filter-pill-btn is-active" data-vis-period="all">Всички влизания</button>
+              <button type="button" class="filter-pill-btn is-active" data-vis-period="all">Всички</button>
               <button type="button" class="filter-pill-btn" data-vis-period="today">Днес</button>
-              <button type="button" class="filter-pill-btn" data-vis-period="week">Седмица (7 дни)</button>
-              <button type="button" class="filter-pill-btn" data-vis-period="month">Месец (30 дни)</button>
+              <button type="button" class="filter-pill-btn" data-vis-period="week">Седмица</button>
+              <button type="button" class="filter-pill-btn" data-vis-period="month">Месец</button>
               <button type="button" class="filter-pill-btn" data-vis-period="year">Година</button>
+              <button type="button" class="filter-pill-btn" data-vis-period="hidden" id="vis-hidden-pill" style="display:none;">Скрити мои (0)</button>
             </div>
 
             <div class="search-input-wrap" style="min-width:270px;flex:1;max-width:390px;">
@@ -404,7 +408,7 @@
   <!-- Printable Order Slip Area -->
   <div id="printable-slip-area"></div>
 
-  <script src="cloud-sync.js?v=11"></script>
-  <script src="admin.js?v=9"></script>
+  <script src="cloud-sync.js?v=12"></script>
+  <script src="admin.js?v=10"></script>
 </body>
 </html>

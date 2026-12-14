@@ -178,7 +178,7 @@ jobs:
           else:
               print("No new order changes to compact.")
 
-          # 2. Compact Cookieless E2EE Visitor Logs into visitors_vault.json
+          # 2. Compact Cookieless E2EE Visitor Logs & Rules into visitors_vault.json
           vis_vault_path = Path("visitors_vault.json")
           if vis_vault_path.exists():
               vis_vault = json.loads(vis_vault_path.read_text(encoding="utf-8"))
@@ -189,23 +189,38 @@ jobs:
                   "publicKeyRawB64": PUBLIC_KEY_B64,
                   "totalArchivedCount": 0,
                   "dailyRollups": {},
+                  "archivedRules": [],
                   "archivedVisits": [],
               }
 
+          vis_vault.setdefault("archivedRules", [])
+          vis_vault.setdefault("archivedVisits", [])
           vis_changed = False
-          existing_vis_ids = {e.get("id") for e in vis_vault.get("archivedVisits", []) if isinstance(e, dict)}
+          existing_vis_ids = {e.get("id") for e in vis_vault["archivedVisits"] if isinstance(e, dict)}
+          existing_rule_ids = {e.get("id") for e in vis_vault["archivedRules"] if isinstance(e, dict)}
 
           try:
               fetched_visits = poll_ntfy_topic(VISITORS_TOPIC, "vis_")
               for env in fetched_visits:
-                  if env["id"] not in existing_vis_ids:
-                      vis_vault.setdefault("archivedVisits", []).append(env)
-                      existing_vis_ids.add(env["id"])
-                      vis_changed = True
+                  eid = str(env.get("id") or "")
+                  if eid.startswith("vis_rule_"):
+                      if eid not in existing_rule_ids:
+                          vis_vault["archivedRules"].append(env)
+                          existing_rule_ids.add(eid)
+                          vis_changed = True
+                  elif eid.startswith("vis_"):
+                      if eid not in existing_vis_ids:
+                          vis_vault["archivedVisits"].append(env)
+                          existing_vis_ids.add(eid)
+                          vis_changed = True
           except Exception as exc:
               print("Visitors ntfy poll skipped:", exc)
 
           if vis_changed:
+              vis_vault["archivedRules"] = sorted(
+                  vis_vault.get("archivedRules", []),
+                  key=lambda x: int(x.get("ts", 0)),
+              )
               all_visits = sorted(
                   vis_vault.get("archivedVisits", []),
                   key=lambda x: int(x.get("ts", 0)),
@@ -226,7 +241,7 @@ jobs:
               rolled_sum = sum(int(v) for v in (vis_vault.get("dailyRollups") or {}).values())
               vis_vault["totalArchivedCount"] = rolled_sum + len(all_visits)
               vis_vault_path.write_text(json.dumps(vis_vault, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-              print(f"Updated visitors_vault.json ({len(all_visits)} hot visits, {vis_vault['totalArchivedCount']} total).")
+              print(f"Updated visitors_vault.json ({len(all_visits)} hot visits, {len(vis_vault['archivedRules'])} rules).")
           else:
               print("No new visitor logs to compact.")
           PY
