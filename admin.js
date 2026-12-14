@@ -31,6 +31,17 @@
       shortNotes: "Чист медински мускус, благородно сандалово дърво и лека свежест",
     },
     {
+      id: "al-rehab-white-musk",
+      type: "perfume",
+      name: "Al-Rehab White Musk (Бял Муск)",
+      subtitle: "6 ml рол-он шишенце • 0% Алкохол",
+      badge: "0% Алкохол • 6 ml Рол-он",
+      oldPriceEur: 10,
+      priceEur: 9,
+      image: "images/white-musk.jpg?v=3",
+      shortNotes: "Кристално чист бял мускус, памучна свежест, мека пудра и деликатни бели цветя",
+    },
+    {
       id: "al-rehab-zahrat-hawaii",
       type: "perfume",
       name: "Al-Rehab Zahrat Hawaii (Захрат Хавай)",
@@ -1887,6 +1898,7 @@
               <select id="np-preset" class="form-select">
                 <option value="images/choco-musk.jpg?v=3">Al-Rehab Choco Musk</option>
                 <option value="images/musk-al-madinah.jpg?v=3">Al-Rehab Musk Al Madinah</option>
+                <option value="images/white-musk.jpg?v=3">Al-Rehab White Musk</option>
                 <option value="images/zahrat-hawaii.jpg?v=3">Al-Rehab Zahrat Hawaii</option>
                 <option value="images/diala.jpg?v=3">Al-Rehab Diala</option>
                 <option value="images/strovolos.jpg?v=3">Al-Rehab Strovolos</option>
@@ -2860,6 +2872,7 @@
     gift_combo: "🎁 Подаръчен Комплект Килим + Муск (21 € с −2 € отстъпка)",
     choco_musk_solo: "🍫 Al-Rehab Choco Musk (9 €)",
     musk_al_madinah_solo: "🌿 Al-Rehab Musk Al Madinah (9 €)",
+    white_musk_solo: "🤍 Al-Rehab White Musk (9 €)",
     zahrat_hawaii_solo: "🌴 Al-Rehab Zahrat Hawaii (9 €)",
     strovolos_blue_fresh: "🌊 Strovolos & Al-Rehab Blue (9 €)",
     diwan_diala_oriental: "✨ Diwan & Diala Ориенталска Класика (9 €)",
