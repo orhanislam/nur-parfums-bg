@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
   <!-- 1. Login Gate -->
@@ -23,7 +23,7 @@
           Вход в Админ Панела
         </h1>
         <p style="font-size:13.5px;color:var(--ink-secondary);margin:0;">
-          Въведете Вашата админ парола, за да прегледате всички направени поръчки за Еконт и Спиди.
+          Въведете Вашата админ парола, за да прегледате поръчките, посетителите и гледанията на магазина.
         </p>
       </div>
 
@@ -84,6 +84,10 @@
           <button type="button" class="admin-nav-btn is-active" data-admin-tab="orders" id="nav-tab-orders">
             <span>Поръчки</span>
             <span class="count-badge" id="nav-new-orders-badge">0</span>
+          </button>
+          <button type="button" class="admin-nav-btn" data-admin-tab="visitors" id="nav-tab-visitors">
+            <span>Посетители &amp; Гледания</span>
+            <span class="count-badge vis-nav-badge" id="nav-today-views-badge" style="display:none;">0</span>
           </button>
           <button type="button" class="admin-nav-btn" data-admin-tab="catalog" id="nav-tab-catalog">
             <span>Артикули &amp; Наличност</span>
@@ -195,7 +199,117 @@
           <div id="admin-orders-list" class="orders-ledger" aria-live="polite"></div>
         </section>
 
-        <!-- ==================== TAB 2: CATALOG ==================== -->
+        <!-- ==================== TAB 2: VISITORS & VIEWS (COOKIELESS) ==================== -->
+        <section id="tab-panel-visitors" style="display:none;">
+          <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px;">
+            <div>
+              <span class="eyebrow-label" style="margin-bottom:4px;">100% Без Бисквитки (Cookieless) • E2EE Криптиран Поток на Живо</span>
+              <h2 style="font-family:var(--font-serif);font-size:clamp(1.9rem,3vw,2.55rem);font-weight:600;margin:0;line-height:1.1;">
+                Посетители &amp; Гледания
+              </h2>
+            </div>
+            <div class="admin-action-cluster">
+              <span class="cookieless-live-pill" title="Не изисква cookies от сайта и не показва банер за бисквитки">
+                <span class="live-pulse-dot"></span>
+                <span>На живо • Без Cookies</span>
+              </span>
+              <button type="button" class="icon-btn" id="refresh-visitors-btn" title="Обнови статистиката и списъка с посетители">
+                ↻ Обнови
+              </button>
+              <button type="button" class="icon-btn" id="export-visitors-csv-btn" title="Изтегли всички посетители за Excel (CSV)">
+                ↓ Експорт CSV
+              </button>
+            </div>
+          </div>
+
+          <!-- 5 Time-Horizon KPI Cards: Today, Week, Month, Year, All-Time Total -->
+          <div class="visitors-kpi-strip">
+            <div class="admin-kpi-box kpi-highlight-box">
+              <div class="admin-kpi-label">Гледания Днес</div>
+              <div class="admin-kpi-value" id="vis-kpi-today">0</div>
+              <div class="admin-kpi-sub" id="vis-kpi-today-sub">Уникални днес: 0</div>
+            </div>
+            <div class="admin-kpi-box">
+              <div class="admin-kpi-label">За Седмица (7 дни)</div>
+              <div class="admin-kpi-value" id="vis-kpi-week">0</div>
+              <div class="admin-kpi-sub" id="vis-kpi-week-sub">Уникални: 0 • Тази седм.: 0</div>
+            </div>
+            <div class="admin-kpi-box">
+              <div class="admin-kpi-label">За Месец (30 дни)</div>
+              <div class="admin-kpi-value" id="vis-kpi-month">0</div>
+              <div class="admin-kpi-sub" id="vis-kpi-month-sub">Уникални: 0 • Този месец: 0</div>
+            </div>
+            <div class="admin-kpi-box">
+              <div class="admin-kpi-label">За Година (365 дни)</div>
+              <div class="admin-kpi-value" id="vis-kpi-year">0</div>
+              <div class="admin-kpi-sub" id="vis-kpi-year-sub">Уникални: 0 • За годината: 0</div>
+            </div>
+            <div class="admin-kpi-box">
+              <div class="admin-kpi-label">Общо Гледания</div>
+              <div class="admin-kpi-value" id="vis-kpi-total">0</div>
+              <div class="admin-kpi-sub" id="vis-kpi-total-sub">Общо уникални: 0</div>
+            </div>
+          </div>
+
+          <!-- Visual Chart + Top Locations + Top Sources -->
+          <div class="visitors-analytics-grid">
+            <div class="admin-panel-card visitors-chart-card">
+              <div class="visitors-card-head">
+                <div>
+                  <div class="order-col-label" style="margin-bottom:2px;">Динамика на трафика</div>
+                  <h3 style="font-family:var(--font-serif);font-size:23px;margin:0;">Графика на Гледанията</h3>
+                </div>
+                <div class="admin-filter-pills" id="visitors-chart-range">
+                  <button type="button" class="filter-pill-btn is-active" data-vis-chart="today">Днес (По часове)</button>
+                  <button type="button" class="filter-pill-btn" data-vis-chart="week">Седмица</button>
+                  <button type="button" class="filter-pill-btn" data-vis-chart="month">Месец</button>
+                  <button type="button" class="filter-pill-btn" data-vis-chart="year">Година</button>
+                </div>
+              </div>
+              <div id="visitors-bar-chart" class="visitors-bar-chart" aria-label="Графика на гледанията"></div>
+            </div>
+
+            <div class="admin-panel-card">
+              <div class="order-col-label" style="margin-bottom:2px;">География на посетителите</div>
+              <h3 style="font-family:var(--font-serif);font-size:22px;margin:0 0 14px;">От къде влизат</h3>
+              <div id="visitors-top-locations" class="visitors-rank-list"></div>
+            </div>
+
+            <div class="admin-panel-card">
+              <div class="order-col-label" style="margin-bottom:2px;">Канали &amp; Устройства</div>
+              <h3 style="font-family:var(--font-serif);font-size:22px;margin:0 0 14px;">Източници на трафик</h3>
+              <div id="visitors-top-sources" class="visitors-rank-list"></div>
+              <div id="visitors-device-split" class="visitors-device-strip"></div>
+            </div>
+          </div>
+
+          <!-- Filter & Search Bar for Every Single Visitor Record -->
+          <div class="admin-controls-bar" style="margin-top:20px;">
+            <div class="admin-filter-pills" id="visitors-period-filters">
+              <button type="button" class="filter-pill-btn is-active" data-vis-period="all">Всички влизания</button>
+              <button type="button" class="filter-pill-btn" data-vis-period="today">Днес</button>
+              <button type="button" class="filter-pill-btn" data-vis-period="week">Седмица (7 дни)</button>
+              <button type="button" class="filter-pill-btn" data-vis-period="month">Месец (30 дни)</button>
+              <button type="button" class="filter-pill-btn" data-vis-period="year">Година</button>
+            </div>
+
+            <div class="search-input-wrap" style="min-width:270px;flex:1;max-width:390px;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <label for="admin-visitor-search" class="sr-only">Търси посетител</label>
+              <input
+                type="search"
+                id="admin-visitor-search"
+                class="search-input"
+                placeholder="Търси град, държава, TikTok, iPhone, час, IP..."
+              />
+            </div>
+          </div>
+
+          <!-- Chronological Individual Visitor Log -->
+          <div id="admin-visitors-list" class="visitors-ledger" aria-live="polite"></div>
+        </section>
+
+        <!-- ==================== TAB 3: CATALOG ==================== -->
         <section id="tab-panel-catalog" style="display:none;">
           <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px;">
             <div>
@@ -212,7 +326,7 @@
           <div id="admin-catalog-list" class="admin-catalog-table"></div>
         </section>
 
-        <!-- ==================== TAB 3: SETTINGS ==================== -->
+        <!-- ==================== TAB 4: SETTINGS ==================== -->
         <section id="tab-panel-settings" style="display:none;">
           <div style="margin-bottom:20px;">
             <span class="eyebrow-label" style="margin-bottom:4px;">Сигурност &amp; Известия</span>
@@ -290,7 +404,7 @@
   <!-- Printable Order Slip Area -->
   <div id="printable-slip-area"></div>
 
-  <script src="cloud-sync.js?v=10"></script>
-  <script src="admin.js?v=8"></script>
+  <script src="cloud-sync.js?v=11"></script>
+  <script src="admin.js?v=9"></script>
 </body>
 </html>

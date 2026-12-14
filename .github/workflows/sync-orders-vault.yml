@@ -1,8 +1,8 @@
-name: Sync Encrypted Orders Vault
+name: Sync Encrypted Orders & Visitors Vault
 
 on:
   schedule:
-    - cron: "*/20 * * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -17,7 +17,7 @@ jobs:
         with:
           ref: orders-vault
 
-      - name: Merge chunked ECDH P-256 encrypted envelopes into permanent vault
+      - name: Merge chunked E2EE orders and cookieless E2EE visitor logs into permanent vault
         run: |
           python3 - << 'PY'
           import json, urllib.request
@@ -25,11 +25,15 @@ jobs:
 
           EVENTS_IDX_ID = "ff808181a2289a8e01a270735e852804"
           CATALOG_IDX_ID = "ff808181a2289a8e01a270735fda2805"
+          ORDERS_SSE_TOPIC = "nur_butik_live_8e04cba273a824f9f06461f7db66"
+          VISITORS_TOPIC = "nur_butik_vis_e2ee_9c41f7a2d805b3e6c194"
           BASE_URL = "https://api.restful-api.dev/objects"
+          PUBLIC_KEY_B64 = "BCgv84t1rVsOWNeiJrWtaxsby8ZK7zWo9xu3yxGVWeuVA4PTnZcW20Exgg2U9bH275VYB4ZwmdP/3IVX/Rw4Q70="
+          MAX_HOT_VISITS = 15000
 
           vault_path = Path("encrypted_vault.json")
           vault = json.loads(vault_path.read_text(encoding="utf-8"))
-          changed = False
+          orders_changed = False
           cache = {}
 
           def get_obj_data(oid):
@@ -64,13 +68,51 @@ jobs:
                   cur = node.get("n") or ""
               return json.loads(buf) if buf else None
 
+          def poll_ntfy_topic(topic, prefix=""):
+              envelopes = []
+              req = urllib.request.Request(
+                  f"https://ntfy.sh/{topic}/json?poll=1&since=12h",
+                  headers={"User-Agent": "nur-vault-compactor"},
+              )
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  raw = r.read().decode("utf-8", errors="replace")
+              for line in raw.splitlines():
+                  line = line.strip()
+                  if not line:
+                      continue
+                  try:
+                      outer = json.loads(line)
+                      if isinstance(outer, dict) and outer.get("event") and outer.get("event") != "message":
+                          continue
+                      msg_str = outer.get("message") if isinstance(outer, dict) and isinstance(outer.get("message"), str) else line
+                      env = json.loads(msg_str)
+                      if isinstance(env, dict) and env.get("id") and env.get("k") == "p256":
+                          if not prefix or str(env["id"]).startswith(prefix):
+                              envelopes.append(env)
+                  except Exception:
+                      pass
+              return envelopes
+
+          existing_order_ids = {e.get("id") for e in vault.get("archivedEvents", []) if isinstance(e, dict)}
+
+          # 1A. Poll live ntfy orders stream first (rate-limit immune)
+          try:
+              for env in poll_ntfy_topic(ORDERS_SSE_TOPIC, "ev_"):
+                  if env["id"] not in existing_order_ids:
+                      vault.setdefault("archivedEvents", []).append(env)
+                      existing_order_ids.add(env["id"])
+                      orders_changed = True
+          except Exception as exc:
+              print("Orders ntfy poll skipped:", exc)
+
+          # 1B. Poll chunked relay index
           try:
               root = get_obj_data(EVENTS_IDX_ID) or {}
               relay_w = root.get("w")
               cur_w = vault.get("wrappedPrivateKey") or {}
               if relay_w and int(relay_w.get("t", 0)) > int(cur_w.get("t", 0)):
                   vault["wrappedPrivateKey"] = relay_w
-                  changed = True
+                  orders_changed = True
 
               page = root
               depth = 0
@@ -84,14 +126,13 @@ jobs:
                   nxt_p = page.get("p")
                   page = get_obj_data(nxt_p) if nxt_p else None
 
-              existing_ids = {e.get("id") for e in vault.get("archivedEvents", []) if isinstance(e, dict)}
               for lst in ev_lists:
                   for hid in lst:
                       env = read_chunked(hid)
-                      if isinstance(env, dict) and env.get("id") and env["id"] not in existing_ids:
+                      if isinstance(env, dict) and env.get("id") and env["id"] not in existing_order_ids:
                           vault.setdefault("archivedEvents", []).append(env)
-                          existing_ids.add(env["id"])
-                          changed = True
+                          existing_order_ids.add(env["id"])
+                          orders_changed = True
 
               vault_hashes = vault.setdefault("statusHashes", {})
               for lst in st_lists:
@@ -100,9 +141,8 @@ jobs:
                       if isinstance(entry, dict) and entry.get("h") and entry.get("v"):
                           if vault_hashes.get(entry["h"]) != entry["v"]:
                               vault_hashes[entry["h"]] = entry["v"]
-                              changed = True
+                              orders_changed = True
 
-              # Reset root index queues once safely archived into GitHub orders-vault
               if root.get("e") or root.get("s") or root.get("p"):
                   put_obj_data(EVENTS_IDX_ID, "nur_e2ee_idx_v2", {
                       "w": root.get("w"),
@@ -124,11 +164,11 @@ jobs:
                           "productOverrides": cat_payload.get("productOverrides", {}),
                           "updatedAt": int(cat_ptr["t"]),
                       }
-                      changed = True
+                      orders_changed = True
           except Exception as exc:
               print("Catalog index sync skipped:", exc)
 
-          if changed:
+          if orders_changed:
               vault["archivedEvents"] = sorted(
                   vault.get("archivedEvents", []),
                   key=lambda x: int(x.get("ts", 0)),
@@ -136,15 +176,70 @@ jobs:
               vault_path.write_text(json.dumps(vault, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
               print("Updated encrypted_vault.json successfully.")
           else:
-              print("No changes to compact.")
+              print("No new order changes to compact.")
+
+          # 2. Compact Cookieless E2EE Visitor Logs into visitors_vault.json
+          vis_vault_path = Path("visitors_vault.json")
+          if vis_vault_path.exists():
+              vis_vault = json.loads(vis_vault_path.read_text(encoding="utf-8"))
+          else:
+              vis_vault = {
+                  "version": 1,
+                  "curve": "P-256",
+                  "publicKeyRawB64": PUBLIC_KEY_B64,
+                  "totalArchivedCount": 0,
+                  "dailyRollups": {},
+                  "archivedVisits": [],
+              }
+
+          vis_changed = False
+          existing_vis_ids = {e.get("id") for e in vis_vault.get("archivedVisits", []) if isinstance(e, dict)}
+
+          try:
+              fetched_visits = poll_ntfy_topic(VISITORS_TOPIC, "vis_")
+              for env in fetched_visits:
+                  if env["id"] not in existing_vis_ids:
+                      vis_vault.setdefault("archivedVisits", []).append(env)
+                      existing_vis_ids.add(env["id"])
+                      vis_changed = True
+          except Exception as exc:
+              print("Visitors ntfy poll skipped:", exc)
+
+          if vis_changed:
+              all_visits = sorted(
+                  vis_vault.get("archivedVisits", []),
+                  key=lambda x: int(x.get("ts", 0)),
+              )
+              if len(all_visits) > MAX_HOT_VISITS:
+                  overflow = all_visits[:-MAX_HOT_VISITS]
+                  all_visits = all_visits[-MAX_HOT_VISITS:]
+                  rollups = vis_vault.setdefault("dailyRollups", {})
+                  archive_jsonl = Path("visitors_archive.jsonl")
+                  with archive_jsonl.open("a", encoding="utf-8") as fh:
+                      for old_env in overflow:
+                          ymd = str(old_env.get("d") or "")[:10]
+                          if ymd:
+                              rollups[ymd] = int(rollups.get(ymd, 0)) + 1
+                          fh.write(json.dumps(old_env, ensure_ascii=False) + "\n")
+
+              vis_vault["archivedVisits"] = all_visits
+              rolled_sum = sum(int(v) for v in (vis_vault.get("dailyRollups") or {}).values())
+              vis_vault["totalArchivedCount"] = rolled_sum + len(all_visits)
+              vis_vault_path.write_text(json.dumps(vis_vault, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+              print(f"Updated visitors_vault.json ({len(all_visits)} hot visits, {vis_vault['totalArchivedCount']} total).")
+          else:
+              print("No new visitor logs to compact.")
           PY
 
-      - name: Commit updated encrypted_vault.json if changed
+      - name: Commit updated vault files if changed
         run: |
           if [ -n "$(git status --porcelain)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add encrypted_vault.json
-            git commit -m "chore(vault): compact E2EE encrypted order envelopes"
+            git add encrypted_vault.json visitors_vault.json
+            if [ -f visitors_archive.jsonl ]; then
+              git add visitors_archive.jsonl
+            fi
+            git commit -m "chore(vault): compact E2EE orders and cookieless visitor envelopes"
             git push origin orders-vault
           fi

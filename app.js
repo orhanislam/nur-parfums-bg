@@ -1308,10 +1308,26 @@
     document.getElementById("footer-orders-btn")?.addEventListener("click", openCustomerOrdersModal);
   }
 
+  function triggerCookielessVisitLog() {
+    const run = () => {
+      try {
+        window.NurCloud?.trackStorefrontVisit();
+      } catch {
+        // non-blocking
+      }
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(run, { timeout: 1200 });
+    } else {
+      setTimeout(run, 150);
+    }
+  }
+
   syncCategoryTabs();
   renderCatalog();
   renderCart();
   initEvents();
   fetchLiveCatalog();
   flushUnsyncedOrders();
+  triggerCookielessVisitLog();
 })();

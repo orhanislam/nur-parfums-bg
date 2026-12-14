@@ -126,7 +126,16 @@
       lastSyncError: null,
     },
     unsubscribeSse: null,
+    unsubscribeVisitorsSse: null,
     knownOrderIds: new Set(),
+    visits: [],
+    visitorAnalytics: null,
+    visitorPeriodFilter: "all",
+    visitorChartRange: "today",
+    visitorSearchQuery: "",
+    visitorDisplayLimit: 60,
+    knownVisitIds: new Set(),
+    freshLiveVisitIds: new Set(),
   };
 
   /* ==========================================================================
@@ -259,13 +268,51 @@
       state.unsubscribeSse();
       state.unsubscribeSse = null;
     }
+    if (state.unsubscribeVisitorsSse) {
+      state.unsubscribeVisitorsSse();
+      state.unsubscribeVisitorsSse = null;
+    }
+    state.visits = [];
+    state.visitorAnalytics = null;
+    state.knownVisitIds.clear();
+    state.freshLiveVisitIds.clear();
     document.title = "Админ Панел — НУР ПАЗАР";
     showLoginScreen(msg || "");
   }
 
+  async function loadVisitorsData(isLiveArrival = false) {
+    if (!window.NurCloud?.adminLoadVisitors || !window.NurCloud?.isAdminUnlocked()) return;
+    try {
+      const visRes = await window.NurCloud.adminLoadVisitors();
+      if (!visRes) return;
+      const incoming = visRes.visits || [];
+
+      if (isLiveArrival && state.knownVisitIds.size > 0) {
+        for (const v of incoming) {
+          if (!state.knownVisitIds.has(v.id)) {
+            state.freshLiveVisitIds.add(v.id);
+          }
+        }
+      }
+
+      state.visits = incoming;
+      state.knownVisitIds = new Set(incoming.map((v) => v.id));
+      state.visitorAnalytics = visRes.analytics || null;
+      renderVisitorsNavBadge();
+      renderVisitorsDashboard();
+    } catch {
+      // non-blocking
+    }
+  }
+
   async function loadBootstrap(isLiveEvent = false) {
     try {
-      const data = await window.NurCloud.adminLoadBootstrap();
+      const [data, visRes] = await Promise.all([
+        window.NurCloud.adminLoadBootstrap(),
+        window.NurCloud.adminLoadVisitors
+          ? window.NurCloud.adminLoadVisitors().catch(() => null)
+          : Promise.resolve(null),
+      ]);
 
       if (isLiveEvent && state.knownOrderIds.size > 0) {
         const freshArrivals = (data.orders || []).filter((o) => !state.knownOrderIds.has(o.id));
@@ -281,6 +328,12 @@
       state.productOverrides = data.productOverrides || {};
       state.settings = data.settings || state.settings;
       state.sync = data.sync || state.sync;
+
+      if (visRes && visRes.ok) {
+        state.visits = visRes.visits || [];
+        state.knownVisitIds = new Set(state.visits.map((v) => v.id));
+        state.visitorAnalytics = visRes.analytics || null;
+      }
 
       showDashboardScreen();
       renderAll();
@@ -298,11 +351,26 @@
     state.unsubscribeSse = window.NurCloud.adminSubscribeLive(() => {
       loadBootstrap(true);
     });
+
+    if (state.unsubscribeVisitorsSse) state.unsubscribeVisitorsSse();
+    if (window.NurCloud.adminSubscribeVisitorsLive) {
+      state.unsubscribeVisitorsSse = window.NurCloud.adminSubscribeVisitorsLive(() => {
+        loadVisitorsData(true);
+      });
+    }
   }
 
   /* ==========================================================================
      Rendering
      ========================================================================== */
+
+  function renderVisitorsNavBadge() {
+    const badge = document.getElementById("nav-today-views-badge");
+    if (!badge) return;
+    const todayViews = state.visitorAnalytics ? state.visitorAnalytics.todayViews || 0 : 0;
+    badge.textContent = String(todayViews);
+    badge.style.display = todayViews > 0 ? "inline-flex" : "none";
+  }
 
   function renderAll() {
     const newCount = state.stats.newCount || 0;
@@ -316,6 +384,8 @@
       navBadge.textContent = String(newCount);
       navBadge.style.display = newCount > 0 ? "inline-flex" : "none";
     }
+
+    renderVisitorsNavBadge();
 
     const pwBanner = document.getElementById("default-pw-banner");
     if (pwBanner) {
@@ -342,6 +412,7 @@
     renderKpis();
     renderStatusFilterPills();
     renderOrdersList();
+    renderVisitorsDashboard();
     renderCatalogAdmin();
   }
 
@@ -1246,6 +1317,425 @@
   }
 
   /* ==========================================================================
+     Cookieless Visitors & Views Dashboard Rendering & CSV Export
+     ========================================================================== */
+
+  function formatRelativeBg(tsMs) {
+    const diffSec = Math.max(0, Math.floor((Date.now() - Number(tsMs || 0)) / 1000));
+    if (diffSec < 45) return "току-що";
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) return `преди ${mins} мин.`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `преди ${hrs} ч.`;
+    const days = Math.floor(hrs / 24);
+    if (days < 30) return `преди ${days} д.`;
+    const months = Math.floor(days / 30);
+    return `преди ${months} мес.`;
+  }
+
+  function getSourceBadgeCls(src) {
+    const low = String(src || "").toLowerCase();
+    if (low.includes("tiktok")) return "src-tiktok";
+    if (low.includes("instagram")) return "src-instagram";
+    if (low.includes("facebook")) return "src-facebook";
+    if (low.includes("google")) return "src-google";
+    return "";
+  }
+
+  function getDeviceIcon(dev) {
+    if (dev === "desktop") return "💻";
+    if (dev === "tablet") return "📟";
+    return "📱";
+  }
+
+  function getVisitsByPeriod(periodKey) {
+    const a = state.visitorAnalytics;
+    if (!a || periodKey === "all") return state.visits;
+    const fs = a.filterSets || {};
+    if (periodKey === "today") {
+      return state.visits.filter((v) => v.ymd === fs.todayYmd);
+    }
+    if (periodKey === "week") {
+      const s = new Set(fs.last7 || []);
+      return state.visits.filter((v) => s.has(v.ymd));
+    }
+    if (periodKey === "month") {
+      const s = new Set(fs.last30 || []);
+      return state.visits.filter((v) => s.has(v.ymd));
+    }
+    if (periodKey === "year") {
+      const s = new Set(fs.last365 || []);
+      return state.visits.filter((v) => s.has(v.ymd));
+    }
+    return state.visits;
+  }
+
+  function getFilteredVisits() {
+    const base = getVisitsByPeriod(state.visitorPeriodFilter);
+    const q = state.visitorSearchQuery.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter((v) => {
+      const hay = `${v.dt} ${v.tm} ${v.vid} ${v.ci} ${v.rg} ${v.cn} ${v.cc} ${v.isp} ${v.ip} ${v.src} ${v.ref} ${v.os} ${v.br} ${v.scr} ${v.pg}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
+  function renderVisitorsDashboard() {
+    const a = state.visitorAnalytics;
+    const todayEl = document.getElementById("vis-kpi-today");
+    if (!todayEl) return;
+
+    const todayViews = a ? a.todayViews || 0 : 0;
+    const todayUnique = a ? a.todayUnique || 0 : 0;
+    const weekViews = a ? a.weekViews || 0 : 0;
+    const calWeekViews = a ? a.calWeekViews || 0 : 0;
+    const weekUnique = a ? a.weekUnique || 0 : 0;
+    const monthViews = a ? a.monthViews || 0 : 0;
+    const calMonthViews = a ? a.calMonthViews || 0 : 0;
+    const monthUnique = a ? a.monthUnique || 0 : 0;
+    const yearViews = a ? a.yearViews || 0 : 0;
+    const calYearViews = a ? a.calYearViews || 0 : 0;
+    const yearUnique = a ? a.yearUnique || 0 : 0;
+    const totalViews = a ? a.totalViews || 0 : 0;
+    const totalUnique = a ? a.totalUnique || 0 : 0;
+    const curYr = a && a.currentYear ? a.currentYear : new Date().getFullYear();
+
+    todayEl.textContent = String(todayViews);
+    document.getElementById("vis-kpi-today-sub").textContent = `Уникални днес: ${todayUnique}`;
+
+    document.getElementById("vis-kpi-week").textContent = String(weekViews);
+    document.getElementById("vis-kpi-week-sub").textContent = `Уникални: ${weekUnique} • Тази седм.: ${calWeekViews}`;
+
+    document.getElementById("vis-kpi-month").textContent = String(monthViews);
+    document.getElementById("vis-kpi-month-sub").textContent = `Уникални: ${monthUnique} • Този месец: ${calMonthViews}`;
+
+    document.getElementById("vis-kpi-year").textContent = String(yearViews);
+    document.getElementById("vis-kpi-year-sub").textContent = `Уникални: ${yearUnique} • За ${curYr} г.: ${calYearViews}`;
+
+    document.getElementById("vis-kpi-total").textContent = String(totalViews);
+    document.getElementById("vis-kpi-total-sub").textContent = `Общо уникални: ${totalUnique}`;
+
+    renderVisitorsChart();
+    renderVisitorsBreakdowns();
+    renderVisitorsPeriodPills();
+    renderVisitorsList();
+  }
+
+  function renderVisitorsChart() {
+    const chartEl = document.getElementById("visitors-bar-chart");
+    if (!chartEl) return;
+
+    document.querySelectorAll("[data-vis-chart]").forEach((btn) => {
+      btn.classList.toggle(
+        "is-active",
+        btn.getAttribute("data-vis-chart") === state.visitorChartRange
+      );
+    });
+
+    const series =
+      (state.visitorAnalytics &&
+        state.visitorAnalytics.charts &&
+        state.visitorAnalytics.charts[state.visitorChartRange]) ||
+      [];
+
+    if (series.length === 0) {
+      chartEl.innerHTML = `<div style="margin:auto;font-size:13px;color:var(--ink-muted);">Зареждане на графиката...</div>`;
+      return;
+    }
+
+    const maxCount = Math.max(1, ...series.map((pt) => Number(pt.count || 0)));
+    const isDense = series.length >= 20;
+
+    chartEl.innerHTML = series
+      .map((pt, idx) => {
+        const cnt = Number(pt.count || 0);
+        const heightPct = cnt > 0 ? Math.max(7, Math.round((cnt / maxCount) * 100)) : 2;
+        const hideMobileLbl =
+          isDense && idx % (series.length >= 28 ? 5 : 3) !== 0 && idx !== series.length - 1;
+        return `
+          <div class="vis-bar-col" title="${escapeHtml(pt.label)} — ${cnt} гледания">
+            <span class="vis-bar-count">${cnt > 0 ? cnt : ""}</span>
+            <div class="vis-bar-track">
+              <div
+                class="vis-bar-fill ${cnt > 0 ? "has-views" : ""}"
+                style="height:${heightPct}%;"
+              ></div>
+            </div>
+            <span class="vis-bar-lbl ${hideMobileLbl ? "is-dense-hide" : ""}">${escapeHtml(
+          pt.shortLabel
+        )}</span>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function renderVisitorsBreakdowns() {
+    const locEl = document.getElementById("visitors-top-locations");
+    const srcEl = document.getElementById("visitors-top-sources");
+    const devEl = document.getElementById("visitors-device-split");
+    if (!locEl || !srcEl || !devEl) return;
+
+    const a = state.visitorAnalytics;
+    const locs = (a && a.topLocations) || [];
+    const srcs = (a && a.topSources) || [];
+    const devs = (a && a.deviceCounts) || { mobile: 0, desktop: 0, tablet: 0 };
+
+    if (locs.length === 0) {
+      locEl.innerHTML = `<p style="font-size:13px;color:var(--ink-muted);margin:0;">Все още няма записани локации.</p>`;
+    } else {
+      locEl.innerHTML = locs
+        .map(
+          (item) => `
+          <div class="vis-rank-item">
+            <div class="vis-rank-top">
+              <span class="vis-rank-name" title="${escapeHtml(item.label)}">${escapeHtml(
+            item.label
+          )}</span>
+              <span class="vis-rank-val">${item.count} (${item.pct}%)</span>
+            </div>
+            <div class="vis-rank-bar">
+              <div class="vis-rank-bar-fill" style="width:${Math.max(4, item.pct)}%;"></div>
+            </div>
+          </div>
+        `
+        )
+        .join("");
+    }
+
+    if (srcs.length === 0) {
+      srcEl.innerHTML = `<p style="font-size:13px;color:var(--ink-muted);margin:0;">Все още няма данни за източници.</p>`;
+    } else {
+      srcEl.innerHTML = srcs
+        .map(
+          (item) => `
+          <div class="vis-rank-item">
+            <div class="vis-rank-top">
+              <span class="vis-rank-name">${escapeHtml(item.label)}</span>
+              <span class="vis-rank-val">${item.count} (${item.pct}%)</span>
+            </div>
+            <div class="vis-rank-bar">
+              <div class="vis-rank-bar-fill" style="width:${Math.max(4, item.pct)}%;"></div>
+            </div>
+          </div>
+        `
+        )
+        .join("");
+    }
+
+    devEl.innerHTML = `
+      <span class="vis-device-chip">📱 Телефони: ${devs.mobile || 0}</span>
+      <span class="vis-device-chip">💻 Компютри: ${devs.desktop || 0}</span>
+      ${devs.tablet ? `<span class="vis-device-chip">📟 Таблети: ${devs.tablet}</span>` : ""}
+    `;
+  }
+
+  function renderVisitorsPeriodPills() {
+    const counts = {
+      all: state.visits.length,
+      today: getVisitsByPeriod("today").length,
+      week: getVisitsByPeriod("week").length,
+      month: getVisitsByPeriod("month").length,
+      year: getVisitsByPeriod("year").length,
+    };
+    const labels = {
+      all: "Всички",
+      today: "Днес",
+      week: "Седмица",
+      month: "Месец",
+      year: "Година",
+    };
+
+    document.querySelectorAll("[data-vis-period]").forEach((btn) => {
+      const key = btn.getAttribute("data-vis-period");
+      btn.classList.toggle("is-active", key === state.visitorPeriodFilter);
+      btn.textContent = `${labels[key] || key} (${counts[key] ?? 0})`;
+    });
+  }
+
+  function renderVisitorsList() {
+    const listEl = document.getElementById("admin-visitors-list");
+    if (!listEl) return;
+
+    const filtered = getFilteredVisits();
+
+    if (state.visits.length === 0) {
+      listEl.innerHTML = `
+        <div class="admin-panel-card" style="text-align:center;padding:42px 22px;">
+          <p style="font-family:var(--font-serif);font-size:26px;margin:0 0 8px;">Очакване на първите посетители</p>
+          <p style="color:var(--ink-secondary);max-width:520px;margin:0 auto 18px;font-size:14px;">
+            Всеки човек, който отвори магазина, се записва автоматично тук с точен час, град, държава, източник (TikTok, Instagram, Google, Директно) и устройство — <strong>100% без изискване на бисквитки (cookies)</strong>.
+          </p>
+          <a href="index.html" target="_blank" rel="noopener" class="btn-primary">Отвори магазина за тест ↗</a>
+        </div>
+      `;
+      return;
+    }
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `
+        <div class="admin-panel-card" style="text-align:center;padding:36px 20px;">
+          <p style="font-family:var(--font-serif);font-size:23px;margin:0 0 6px;">Няма намерени влизания за този филтър</p>
+          <p style="color:var(--ink-secondary);margin:0 0 14px;font-size:13.5px;">Изберете друг период или изчистете търсенето.</p>
+          <button type="button" class="btn-secondary" data-clear-vis-filters="1">Покажи всички посетители</button>
+        </div>
+      `;
+      return;
+    }
+
+    const visibleRows = filtered.slice(0, state.visitorDisplayLimit);
+    const remaining = filtered.length - visibleRows.length;
+
+    const rowsHtml = visibleRows
+      .map((v) => {
+        const isLive = state.freshLiveVisitIds.has(v.id);
+        const locTitle = v.ci ? `${v.ci}, ${v.cn}` : v.cn || "Неизвестна локация";
+        const locSubParts = [];
+        if (v.rg && v.rg !== v.ci) locSubParts.push(`Обл. ${v.rg}`);
+        if (v.isp) locSubParts.push(v.isp);
+        if (v.ip) locSubParts.push(`IP: ${v.ip}`);
+        const locSub = locSubParts.join(" • ") || "Локация по часова зона (без cookies)";
+
+        const visitBadge =
+          Number(v.visitNumber || 1) > 1
+            ? `<span class="vis-repeat-badge">Посещение №${Number(v.visitNumber)}</span>`
+            : `<span class="vis-rel-tag" style="background:var(--olive-bg);color:var(--olive-success);">Нов</span>`;
+
+        const devLineParts = [
+          `${getDeviceIcon(v.dev)} ${v.os || "Устройство"}`,
+          v.br || "",
+          v.scr || "",
+        ].filter(Boolean);
+
+        return `
+          <article class="visitor-log-row ${isLive ? "is-fresh-live" : ""}">
+            <div>
+              <div class="vis-time-main">
+                <span>${escapeHtml(v.tm)} ч.</span>
+                <span class="vis-rel-tag">${escapeHtml(formatRelativeBg(v.ts))}</span>
+              </div>
+              <div class="vis-time-sub">${escapeHtml(v.dt)} г.</div>
+            </div>
+
+            <div>
+              <div class="vis-loc-main">
+                <span>${escapeHtml(v.flag || "🌍")}</span>
+                <span>${escapeHtml(locTitle)}</span>
+              </div>
+              <div class="vis-loc-sub">${escapeHtml(locSub)}</div>
+            </div>
+
+            <div>
+              <div class="vis-who-main">
+                <span class="vis-id-badge">Посетител #${escapeHtml(v.vid)}</span>
+                ${visitBadge}
+              </div>
+              <div class="vis-who-sub">${escapeHtml(devLineParts.join(" • "))}</div>
+            </div>
+
+            <div class="visitor-log-col-src">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span class="vis-src-pill ${getSourceBadgeCls(v.src)}">${escapeHtml(v.src)}</span>
+                ${
+                  v.ref && v.ref !== "Директно отваряне" && v.ref.toLowerCase() !== String(v.src).toLowerCase()
+                    ? `<span style="font-size:11.5px;color:var(--ink-muted);">${escapeHtml(v.ref)}</span>`
+                    : ""
+                }
+              </div>
+              <div style="font-size:12px;color:var(--ink-secondary);margin-top:3px;">
+                Страница: <strong>${escapeHtml(v.pg || "/")}</strong>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+
+    const moreBtnHtml =
+      remaining > 0
+        ? `
+        <div style="text-align:center;margin-top:10px;">
+          <button type="button" class="btn-secondary" data-load-more-visitors="1">
+            Покажи още посетители (+${Math.min(remaining, 100)} от оставащи ${remaining})
+          </button>
+        </div>
+      `
+        : "";
+
+    listEl.innerHTML = rowsHtml + moreBtnHtml;
+  }
+
+  function exportVisitorsCsv() {
+    const rows = getFilteredVisits();
+    if (rows.length === 0) {
+      showToast("Няма посетители за експортиране.");
+      return;
+    }
+
+    const headers = [
+      "Дата",
+      "Час (България)",
+      "Посетител ID (Без Cookies)",
+      "Поредно посещение",
+      "Държава",
+      "Град",
+      "Област/Регион",
+      "Оператор/ISP",
+      "IP Адрес",
+      "Източник",
+      "Референция/Кампания",
+      "Устройство",
+      "ОС",
+      "Браузър",
+      "Екран",
+      "Език",
+      "Страница",
+    ];
+
+    const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+
+    const lines = [
+      headers.map(csvEscape).join(","),
+      ...rows.map((v) =>
+        [
+          v.dt,
+          v.tm,
+          `#${v.vid}`,
+          v.visitNumber || 1,
+          v.cn,
+          v.ci,
+          v.rg,
+          v.isp,
+          v.ip,
+          v.src,
+          v.ref,
+          v.dev,
+          v.os,
+          v.br,
+          v.scr,
+          v.lng,
+          v.pg,
+        ]
+          .map(csvEscape)
+          .join(",")
+      ),
+    ];
+
+    const blob = new Blob(["\uFEFF" + lines.join("\r\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `nur-pazar-posetiteli-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast("CSV файлът с посетителите е изтеглен!");
+  }
+
+  /* ==========================================================================
      Event Listeners
      ========================================================================== */
 
@@ -1254,10 +1744,13 @@
     document.querySelectorAll("[data-admin-tab]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.getAttribute("data-admin-tab") === tabName);
     });
-    ["orders", "catalog", "settings"].forEach((t) => {
+    ["orders", "visitors", "catalog", "settings"].forEach((t) => {
       const panel = document.getElementById(`tab-panel-${t}`);
       if (panel) panel.style.display = t === tabName ? "block" : "none";
     });
+    if (tabName === "visitors") {
+      loadVisitorsData(false);
+    }
   }
 
   function initEvents() {
@@ -1317,6 +1810,52 @@
     document.getElementById("refresh-orders-btn")?.addEventListener("click", async () => {
       await loadBootstrap(false);
       showToast("Поръчките са обновени от облачната база.");
+    });
+
+    document.getElementById("refresh-visitors-btn")?.addEventListener("click", async () => {
+      await loadVisitorsData(false);
+      showToast("Посетителите и гледанията са обновени.");
+    });
+
+    document.getElementById("export-visitors-csv-btn")?.addEventListener("click", exportVisitorsCsv);
+
+    document.getElementById("visitors-chart-range")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-vis-chart]");
+      if (!btn) return;
+      state.visitorChartRange = btn.getAttribute("data-vis-chart") || "today";
+      renderVisitorsChart();
+    });
+
+    document.getElementById("visitors-period-filters")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-vis-period]");
+      if (!btn) return;
+      state.visitorPeriodFilter = btn.getAttribute("data-vis-period") || "all";
+      state.visitorDisplayLimit = 60;
+      renderVisitorsPeriodPills();
+      renderVisitorsList();
+    });
+
+    document.getElementById("admin-visitor-search")?.addEventListener("input", (e) => {
+      state.visitorSearchQuery = e.target.value || "";
+      state.visitorDisplayLimit = 60;
+      renderVisitorsList();
+    });
+
+    document.getElementById("admin-visitors-list")?.addEventListener("click", (e) => {
+      if (e.target.closest("[data-load-more-visitors]")) {
+        state.visitorDisplayLimit += 100;
+        renderVisitorsList();
+        return;
+      }
+      if (e.target.closest("[data-clear-vis-filters]")) {
+        state.visitorPeriodFilter = "all";
+        state.visitorSearchQuery = "";
+        state.visitorDisplayLimit = 60;
+        const inp = document.getElementById("admin-visitor-search");
+        if (inp) inp.value = "";
+        renderVisitorsPeriodPills();
+        renderVisitorsList();
+      }
     });
 
     document.getElementById("export-csv-btn")?.addEventListener("click", exportOrdersCsv);

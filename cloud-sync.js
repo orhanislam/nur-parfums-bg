@@ -18,10 +18,13 @@
   const CLOUD_CONFIG = {
     vaultCdnUrl:
       "https://raw.githubusercontent.com/orhanislam/nur-parfums-bg/orders-vault/encrypted_vault.json",
+    visitorsVaultCdnUrl:
+      "https://raw.githubusercontent.com/orhanislam/nur-parfums-bg/orders-vault/visitors_vault.json",
     relayBaseUrl: "https://api.restful-api.dev/objects",
     eventsIndexId: "ff808181a2289a8e01a270735e852804",
     catalogIndexId: "ff808181a2289a8e01a270735fda2805",
     sseTopic: "nur_butik_live_8e04cba273a824f9f06461f7db66",
+    visitorsTopic: "nur_butik_vis_e2ee_9c41f7a2d805b3e6c194",
     pushAlertTopic: "nur_butik_orders_ring_73a824f9f064",
     publicKeyRawB64:
       "BCgv84t1rVsOWNeiJrWtaxsby8ZK7zWo9xu3yxGVWeuVA4PTnZcW20Exgg2U9bH275VYB4ZwmdP/3IVX/Rw4Q70=",
@@ -45,7 +48,10 @@
   let unlockedPkcs8B64 = null;
   let unlockedKeyVersionMs = 0;
   let isUsingDefaultPassword = true;
+  let visitTrackedThisPageLoad = false;
   const memoryEnvelopes = new Map();
+  const memoryVisitorEnvelopes = new Map();
+  const decryptedVisitorCache = new Map();
   const blobObjectCache = new Map();
 
   /* ==========================================================================
@@ -755,12 +761,49 @@
   function adminLogout() {
     unlockedPrivateKey = null;
     unlockedPkcs8B64 = null;
+    decryptedVisitorCache.clear();
     localStorage.removeItem(ADMIN_SESSION_STORAGE);
     sessionStorage.removeItem(ADMIN_SESSION_STORAGE);
   }
 
   function isAdminUnlocked() {
     return Boolean(unlockedPrivateKey);
+  }
+
+  async function pollNtfyTopicEnvelopes(topic, idPrefix = "") {
+    if (!topic) return [];
+    try {
+      const resp = await fetch(`https://ntfy.sh/${topic}/json?poll=1&since=12h`, {
+        method: "GET",
+        credentials: "omit",
+        cache: "no-store",
+      });
+      if (!resp.ok) return [];
+      const text = await resp.text();
+      if (!text) return [];
+      const out = [];
+      const lines = text.split("\n");
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          const outer = JSON.parse(trimmed);
+          if (outer && outer.event && outer.event !== "message") continue;
+          const msgStr = outer && typeof outer.message === "string" ? outer.message : trimmed;
+          const env = JSON.parse(msgStr);
+          if (env && env.id && env.k === "p256") {
+            if (!idPrefix || String(env.id).startsWith(idPrefix)) {
+              out.push(env);
+            }
+          }
+        } catch {
+          // skip non-JSON line
+        }
+      }
+      return out;
+    } catch {
+      return [];
+    }
   }
 
   /* ==========================================================================
@@ -809,9 +852,10 @@
       if (!restored) throw new Error("Необходим е вход в Админ панела.");
     }
 
-    const [vault, catalog] = await Promise.all([
+    const [vault, catalog, liveTopicEnvelopes] = await Promise.all([
       fetchVaultArchive(),
       getPublicCatalog(true),
+      pollNtfyTopicEnvelopes(CLOUD_CONFIG.sseTopic, "ev_"),
     ]);
 
     let relayWrappedKey = null;
@@ -822,7 +866,9 @@
       relayWrappedKey = collected.relayWrappedKey;
       relayEnvelopes = await readChunkedJsonMany(collected.eventHeadIds);
     } catch (err) {
-      relayError = err.message;
+      if (!vault && liveTopicEnvelopes.length === 0) {
+        relayError = err.message;
+      }
     }
 
     const activeWrap = await resolveActiveWrappedKey(vault, relayWrappedKey);
@@ -838,6 +884,9 @@
 
     const envById = new Map();
     for (const e of (vault && vault.archivedEvents) || []) {
+      if (e && e.id) envById.set(e.id, e);
+    }
+    for (const e of liveTopicEnvelopes) {
       if (e && e.id) envById.set(e.id, e);
     }
     for (const e of relayEnvelopes) {
@@ -1133,6 +1182,905 @@
     return { ok: true };
   }
 
+  /* ==========================================================================
+     Cookieless E2EE Visitor Analytics (Zero Cookies, Zero LocalStorage Tracking)
+     --------------------------------------------------------------------------
+     • Never reads or writes document.cookie, localStorage, or sessionStorage
+       when recording storefront visits (100% cookieless & GDPR-friendly).
+     • Encrypts every visitor log with ECDH P-256 + AES-256-GCM before upload
+       so ONLY the Admin Password can decrypt visitor locations, IPs & times.
+     ========================================================================== */
+
+  const BG_CITY_MAP = {
+    sofia: "София",
+    plovdiv: "Пловдив",
+    varna: "Варна",
+    burgas: "Бургас",
+    ruse: "Русе",
+    "stara zagora": "Стара Загора",
+    pleven: "Плевен",
+    sliven: "Сливен",
+    dobrich: "Добрич",
+    shumen: "Шумен",
+    pernik: "Перник",
+    haskovo: "Хасково",
+    yambol: "Ямбол",
+    pazardzhik: "Пазарджик",
+    blagoevgrad: "Благоевград",
+    "veliko tarnovo": "Велико Търново",
+    "veliko turnovo": "Велико Търново",
+    vratsa: "Враца",
+    gabrovo: "Габрово",
+    asenovgrad: "Асеновград",
+    vidin: "Видин",
+    kazanlak: "Казанлък",
+    kyustendil: "Кюстендил",
+    kardzhali: "Кърджали",
+    kurdzhali: "Кърджали",
+    montana: "Монтана",
+    dimitrovgrad: "Димитровград",
+    targovishte: "Търговище",
+    turgovishte: "Търговище",
+    lovech: "Ловеч",
+    silistra: "Силистра",
+    razgrad: "Разград",
+    smolyan: "Смолян",
+    "gotse delchev": "Гоце Делчев",
+    "gornja orjahovica": "Горна Оряховица",
+    "gorna oryahovitsa": "Горна Оряховица",
+    petrich: "Петрич",
+    sandanski: "Сандански",
+    samokov: "Самоков",
+    sevlievo: "Севлиево",
+    lom: "Лом",
+    karlovo: "Карлово",
+    velingrad: "Велинград",
+    troyan: "Троян",
+    aytos: "Айтос",
+    botevgrad: "Ботевград",
+    momchilgrad: "Момчилград",
+    krumovgrad: "Крумовград",
+    ardino: "Ардино",
+    dzhebel: "Джебел",
+    kirkovo: "Кирково",
+    isperih: "Исперих",
+    kubrat: "Кубрат",
+    dulovo: "Дулово",
+    tutrakan: "Тутракан",
+    omurtag: "Омуртаг",
+    popovo: "Попово",
+    "novi pazar": "Нови пазар",
+    provadia: "Провадия",
+    devin: "Девин",
+    madan: "Мадан",
+    rudozem: "Рудозем",
+    zlatograd: "Златоград",
+    yakoruda: "Якоруда",
+    belitsa: "Белица",
+    satovcha: "Сатовча",
+    garmen: "Гърмен",
+    peshtera: "Пещера",
+    harmanli: "Харманли",
+    svilengrad: "Свиленград",
+    svishtov: "Свищов",
+    dupitsa: "Дупница",
+    dupnitsa: "Дупница",
+  };
+
+  function sofiaDateParts(tsMs) {
+    const d = new Date(Number(tsMs || Date.now()));
+    try {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Europe/Sofia",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23",
+      }).formatToParts(d);
+      const map = {};
+      for (const p of parts) {
+        if (p.type !== "literal") map[p.type] = p.value;
+      }
+      const year = map.year || "2026";
+      const month = map.month || "01";
+      const day = map.day || "01";
+      const hour = map.hour === "24" ? "00" : map.hour || "00";
+      const minute = map.minute || "00";
+      const second = map.second || "00";
+      return {
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+        ymd: `${year}-${month}-${day}`,
+        ym: `${year}-${month}`,
+        dmy: `${day}.${month}.${year}`,
+        hms: `${hour}:${minute}:${second}`,
+        hm: `${hour}:${minute}`,
+        fullBg: `${day}.${month}.${year} г., ${hour}:${minute}:${second}`,
+      };
+    } catch {
+      const iso = d.toISOString();
+      return {
+        year: iso.slice(0, 4),
+        month: iso.slice(5, 7),
+        day: iso.slice(8, 10),
+        hour: iso.slice(11, 13),
+        minute: iso.slice(14, 16),
+        second: iso.slice(17, 19),
+        ymd: iso.slice(0, 10),
+        ym: iso.slice(0, 7),
+        dmy: `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`,
+        hms: iso.slice(11, 19),
+        hm: iso.slice(11, 16),
+        fullBg: `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)} г., ${iso.slice(11, 19)}`,
+      };
+    }
+  }
+
+  function countryCodeToFlag(cc) {
+    const code = String(cc || "").trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(code)) return "🌍";
+    return String.fromCodePoint(
+      0x1f1e6 + code.charCodeAt(0) - 65,
+      0x1f1e6 + code.charCodeAt(1) - 65
+    );
+  }
+
+  function localizeCountryBg(cc, fallbackName) {
+    const code = String(cc || "").trim().toUpperCase();
+    const overrides = {
+      BG: "България",
+      GB: "Великобритания",
+      UK: "Великобритания",
+      US: "САЩ",
+      DE: "Германия",
+      TR: "Турция",
+      NL: "Нидерландия",
+      BE: "Белгия",
+      AT: "Австрия",
+      ES: "Испания",
+      FR: "Франция",
+      IT: "Италия",
+      GR: "Гърция",
+      RO: "Румъния",
+      CH: "Швейцария",
+      SE: "Швеция",
+      NO: "Норвегия",
+      DK: "Дания",
+      AE: "ОАЕ",
+      SA: "Саудитска Арабия",
+    };
+    if (overrides[code]) return overrides[code];
+    if (/^[A-Z]{2}$/.test(code) && typeof Intl !== "undefined" && Intl.DisplayNames) {
+      try {
+        const dn = new Intl.DisplayNames(["bg"], { type: "region" });
+        const translated = dn.of(code);
+        if (translated && translated !== code) return translated;
+      } catch {
+        // ignore
+      }
+    }
+    return fallbackName || code || "Неизвестна държава";
+  }
+
+  function localizeCityName(cityRaw, cc) {
+    const clean = String(cityRaw || "").trim();
+    if (!clean) return "";
+    const low = clean.toLowerCase();
+    if (String(cc || "").toUpperCase() === "BG" || BG_CITY_MAP[low]) {
+      if (BG_CITY_MAP[low]) return BG_CITY_MAP[low];
+    }
+    return clean;
+  }
+
+  function isKnownCrawlerBot(ua) {
+    const s = String(ua || "");
+    if (!s) return false;
+    return /googlebot|bingbot|yandexbot|baiduspider|duckduckbot|slurp|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|bytespider|facebookexternalhit|twitterbot|telegrambot|discordbot|linkedinbot|uptimerobot|pingdom|statuscake|applebot/i.test(
+      s
+    );
+  }
+
+  function detectDeviceAndBrowser(uaRaw) {
+    const ua = String(uaRaw || "");
+
+    let br = "Браузър";
+    if (/BytedanceWebview|musical_ly|TikTok/i.test(ua)) br = "TikTok Browser";
+    else if (/Instagram/i.test(ua)) br = "Instagram Browser";
+    else if (/FBAN|FBAV|FB_IAB/i.test(ua)) br = "Facebook Browser";
+    else if (/Viber/i.test(ua)) br = "Viber Browser";
+    else if (/SamsungBrowser\//i.test(ua)) br = "Samsung Internet";
+    else if (/Edg\/|EdgA\/|EdgiOS\//i.test(ua)) br = "Edge";
+    else if (/OPR\/|Opera/i.test(ua)) br = "Opera";
+    else if (/CriOS\/|Chrome\//i.test(ua) && !/Chromium/i.test(ua)) br = "Chrome";
+    else if (/FxiOS\/|Firefox\//i.test(ua)) br = "Firefox";
+    else if (/Safari\//i.test(ua)) br = "Safari";
+
+    let dev = "desktop";
+    let os = "Компютър";
+    if (/iPad/i.test(ua)) {
+      dev = "tablet";
+      os = "iPad (iOS)";
+    } else if (/iPhone|iPod/i.test(ua)) {
+      dev = "mobile";
+      os = "iPhone (iOS)";
+    } else if (/Android/i.test(ua)) {
+      dev = /tablet|sm-t/i.test(ua) && !/mobile/i.test(ua) ? "tablet" : "mobile";
+      if (/SM-|Samsung/i.test(ua)) os = "Android (Samsung)";
+      else if (/Redmi|POCO|Mi /i.test(ua)) os = "Android (Xiaomi)";
+      else if (/HUAWEI|HONOR/i.test(ua)) os = "Android (Huawei)";
+      else if (/Pixel/i.test(ua)) os = "Android (Pixel)";
+      else os = "Android";
+    } else if (/Windows NT/i.test(ua)) {
+      dev = "desktop";
+      os = "Windows";
+    } else if (/Macintosh|Mac OS X/i.test(ua)) {
+      dev = "desktop";
+      os = "Mac (macOS)";
+    } else if (/Linux/i.test(ua)) {
+      dev = "desktop";
+      os = "Linux";
+    }
+
+    return { dev, os, br };
+  }
+
+  function detectTrafficSource(referrerStr, searchStr, uaRaw) {
+    const ua = String(uaRaw || "");
+    let utmSource = "";
+    let utmCampaign = "";
+    let hasTtclid = false;
+    let hasFbclid = false;
+    let hasGclid = false;
+    let hasIgshid = false;
+
+    try {
+      const params = new URLSearchParams(searchStr || "");
+      utmSource = (params.get("utm_source") || params.get("ref") || "").trim();
+      utmCampaign = (params.get("utm_campaign") || "").trim();
+      hasTtclid = params.has("ttclid");
+      hasFbclid = params.has("fbclid");
+      hasGclid = params.has("gclid");
+      hasIgshid = params.has("igshid") || params.has("igsh");
+    } catch {
+      // ignore
+    }
+
+    const lowUtm = utmSource.toLowerCase();
+    if (hasTtclid || lowUtm.includes("tiktok") || lowUtm === "tt") {
+      return { src: "TikTok", ref: utmCampaign ? `Кампания: ${utmCampaign}` : "tiktok.com" };
+    }
+    if (hasIgshid || lowUtm.includes("instagram") || lowUtm === "ig") {
+      return { src: "Instagram", ref: utmCampaign ? `Кампания: ${utmCampaign}` : "instagram.com" };
+    }
+    if (lowUtm.includes("facebook") || lowUtm === "fb") {
+      return { src: "Facebook", ref: utmCampaign ? `Кампания: ${utmCampaign}` : "facebook.com" };
+    }
+    if (hasGclid || lowUtm.includes("google")) {
+      return { src: "Google", ref: utmCampaign ? `Кампания: ${utmCampaign}` : "google.com" };
+    }
+    if (lowUtm.includes("youtube") || lowUtm === "yt") {
+      return { src: "YouTube", ref: utmCampaign || "youtube.com" };
+    }
+    if (lowUtm.includes("viber")) {
+      return { src: "Viber", ref: utmCampaign || "Viber" };
+    }
+    if (lowUtm.includes("whatsapp") || lowUtm === "wa") {
+      return { src: "WhatsApp", ref: utmCampaign || "WhatsApp" };
+    }
+    if (lowUtm.includes("telegram") || lowUtm === "tg") {
+      return { src: "Telegram", ref: utmCampaign || "Telegram" };
+    }
+    if (utmSource) {
+      return { src: utmSource, ref: utmCampaign || utmSource };
+    }
+
+    let refHost = "";
+    const rawRef = String(referrerStr || "").trim();
+    if (rawRef) {
+      try {
+        const u = new URL(rawRef);
+        refHost = u.hostname.replace(/^www\./i, "").toLowerCase();
+      } catch {
+        refHost = rawRef.slice(0, 80);
+      }
+    }
+
+    const ownHost = (global.location && global.location.hostname || "")
+      .replace(/^www\./i, "")
+      .toLowerCase();
+
+    if (refHost && refHost !== ownHost && refHost !== "nurpazar.com") {
+      if (refHost.includes("tiktok.")) return { src: "TikTok", ref: refHost };
+      if (refHost.includes("instagram.")) return { src: "Instagram", ref: refHost };
+      if (refHost.includes("facebook.") || refHost.includes("fb.com") || refHost.includes("m.facebook"))
+        return { src: "Facebook", ref: refHost };
+      if (refHost.includes("google.")) return { src: "Google", ref: refHost };
+      if (refHost.includes("youtube.") || refHost === "youtu.be")
+        return { src: "YouTube", ref: refHost };
+      if (refHost.includes("bing.")) return { src: "Bing", ref: refHost };
+      if (refHost.includes("t.co") || refHost.includes("twitter.") || refHost.includes("x.com"))
+        return { src: "X / Twitter", ref: refHost };
+      if (refHost.includes("t.me") || refHost.includes("telegram."))
+        return { src: "Telegram", ref: refHost };
+      return { src: refHost, ref: refHost };
+    }
+
+    // Fallback to In-App WebView User-Agent when social apps strip document.referrer
+    if (/BytedanceWebview|musical_ly|TikTok/i.test(ua)) {
+      return { src: "TikTok", ref: "TikTok приложение" };
+    }
+    if (/Instagram/i.test(ua)) {
+      return { src: "Instagram", ref: "Instagram приложение" };
+    }
+    if (hasFbclid || /FBAN|FBAV|FB_IAB/i.test(ua)) {
+      return { src: "Facebook", ref: "Facebook приложение" };
+    }
+    if (/Viber/i.test(ua)) {
+      return { src: "Viber", ref: "Viber приложение" };
+    }
+
+    return { src: "Директно", ref: "Директно отваряне" };
+  }
+
+  async function fetchJsonWithTimeoutCookieless(url, timeoutMs = 2400) {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const resp = await fetch(url, {
+        method: "GET",
+        credentials: "omit",
+        cache: "no-store",
+        signal: ctrl ? ctrl.signal : undefined,
+      });
+      if (!resp.ok) return null;
+      return await resp.json();
+    } catch {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function resolveVisitorGeoCookieless() {
+    // 1. Primary cookieless GeoIP lookup (ipwho.is — CORS *, zero Set-Cookie)
+    const d1 = await fetchJsonWithTimeoutCookieless("https://ipwho.is/", 2300);
+    if (d1 && d1.success !== false && (d1.country_code || d1.ip)) {
+      const cc = String(d1.country_code || "").toUpperCase();
+      return {
+        ip: String(d1.ip || ""),
+        cc,
+        cn: localizeCountryBg(cc, d1.country),
+        ci: localizeCityName(d1.city, cc),
+        rg: localizeCityName(d1.region, cc),
+        isp: String((d1.connection && (d1.connection.isp || d1.connection.org)) || "").slice(0, 70),
+      };
+    }
+
+    // 2. Secondary cookieless GeoIP fallback (Cloudflare-backed GeoJS — CORS *, zero Set-Cookie)
+    const d2 = await fetchJsonWithTimeoutCookieless("https://get.geojs.io/v1/ip/geo.json", 2300);
+    if (d2 && (d2.country_code || d2.ip)) {
+      const cc = String(d2.country_code || "").toUpperCase();
+      return {
+        ip: String(d2.ip || ""),
+        cc,
+        cn: localizeCountryBg(cc, d2.country),
+        ci: localizeCityName(d2.city, cc),
+        rg: localizeCityName(d2.region, cc),
+        isp: String(d2.organization_name || "").slice(0, 70),
+      };
+    }
+
+    // 3. Strict adblocker / offline timezone fallback (still 100% cookieless!)
+    let tz = "";
+    try {
+      tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    } catch {
+      // ignore
+    }
+    const tzMap = {
+      "Europe/Sofia": { cc: "BG", cn: "България", ci: "" },
+      "Europe/Istanbul": { cc: "TR", cn: "Турция", ci: "" },
+      "Europe/Berlin": { cc: "DE", cn: "Германия", ci: "" },
+      "Europe/London": { cc: "GB", cn: "Великобритания", ci: "" },
+      "Europe/Amsterdam": { cc: "NL", cn: "Нидерландия", ci: "" },
+      "Europe/Brussels": { cc: "BE", cn: "Белгия", ci: "" },
+      "Europe/Vienna": { cc: "AT", cn: "Австрия", ci: "" },
+      "Europe/Madrid": { cc: "ES", cn: "Испания", ci: "" },
+      "Europe/Paris": { cc: "FR", cn: "Франция", ci: "" },
+      "Europe/Rome": { cc: "IT", cn: "Италия", ci: "" },
+      "Europe/Athens": { cc: "GR", cn: "Гърция", ci: "" },
+      "Europe/Bucharest": { cc: "RO", cn: "Румъния", ci: "" },
+    };
+    const fallback = tzMap[tz] || { cc: "", cn: tz || "Неизвестна локация", ci: "" };
+    return {
+      ip: "",
+      cc: fallback.cc,
+      cn: fallback.cn,
+      ci: fallback.ci,
+      rg: "",
+      isp: "",
+    };
+  }
+
+  function describeVisitedPage(loc) {
+    if (!loc) return "/";
+    const path = loc.pathname || "/";
+    const hash = loc.hash || "";
+    if (hash === "#perfumes-section") return "/#perfumes (Муск Парфюми)";
+    if (hash === "#rugs-section") return "/#rugs (Килими)";
+    if (hash === "#how-it-works") return "/#delivery (Доставка)";
+    if (path === "/" || path.endsWith("/index.html")) return "/ (Начална страница)";
+    return `${path}${hash}`.slice(0, 80);
+  }
+
+  async function trackStorefrontVisit() {
+    if (visitTrackedThisPageLoad) return null;
+    if (!subtle) return null;
+
+    const loc = global.location;
+    if (loc && /admin\.html/i.test(loc.pathname || "")) {
+      return null;
+    }
+
+    const ua = (global.navigator && global.navigator.userAgent) || "";
+    if (isKnownCrawlerBot(ua)) {
+      return null;
+    }
+
+    visitTrackedThisPageLoad = true;
+
+    try {
+      const nowMs = Date.now();
+      const tParts = sofiaDateParts(nowMs);
+      const { dev, os, br } = detectDeviceAndBrowser(ua);
+      const { src, ref } = detectTrafficSource(
+        global.document ? global.document.referrer : "",
+        loc ? loc.search : "",
+        ua
+      );
+      const scr =
+        global.screen && global.screen.width
+          ? `${global.screen.width}×${global.screen.height}`
+          : "";
+      const lng = String((global.navigator && global.navigator.language) || "").slice(0, 16);
+      const pg = describeVisitedPage(loc);
+
+      const geo = await resolveVisitorGeoCookieless();
+
+      // Ephemeral cookieless signature computed strictly in RAM (never stored on client!)
+      const sigSeed = `nur_ckless_v1:${geo.ip || geo.cn}:${ua}:${scr}:${lng}`;
+      const vid = (await sha256Hex(sigSeed)).slice(0, 8).toUpperCase();
+
+      const visitRecord = {
+        vid,
+        ip: geo.ip,
+        cc: geo.cc,
+        cn: geo.cn,
+        ci: geo.ci,
+        rg: geo.rg,
+        isp: geo.isp,
+        src,
+        ref,
+        dev,
+        os,
+        br,
+        scr,
+        lng,
+        pg,
+        dt: tParts.dmy,
+        tm: tParts.hms,
+      };
+
+      const baseEnv = await encryptEventEnvelope({
+        type: "visit",
+        v: visitRecord,
+      });
+
+      const visitorEnvelope = {
+        id: `vis_${nowMs}_${randomHex(3)}`,
+        ts: nowMs,
+        d: tParts.ymd,
+        k: baseEnv.k,
+        epk: baseEnv.epk,
+        iv: baseEnv.iv,
+        ct: baseEnv.ct,
+      };
+
+      await fetch(`https://ntfy.sh/${CLOUD_CONFIG.visitorsTopic}`, {
+        method: "POST",
+        credentials: "omit",
+        cache: "no-store",
+        keepalive: true,
+        body: JSON.stringify(visitorEnvelope),
+      });
+
+      return { ok: true, id: visitorEnvelope.id };
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchVisitorsVaultArchive() {
+    try {
+      const resp = await fetch(
+        `${CLOUD_CONFIG.visitorsVaultCdnUrl}?t=${Math.floor(Date.now() / 30000)}`,
+        {
+          method: "GET",
+          credentials: "omit",
+          cache: "no-store",
+        }
+      );
+      if (!resp.ok) return null;
+      return await resp.json();
+    } catch {
+      return null;
+    }
+  }
+
+  function buildSofiaPastDatesSet(yearNum, monthNum, dayNum, countDays) {
+    const list = [];
+    for (let i = countDays - 1; i >= 0; i--) {
+      const dt = new Date(Date.UTC(yearNum, monthNum - 1, dayNum - i));
+      const y = dt.getUTCFullYear();
+      const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+      const d = String(dt.getUTCDate()).padStart(2, "0");
+      list.push(`${y}-${m}-${d}`);
+    }
+    return list;
+  }
+
+  function computeVisitorAnalytics(visits, dailyRollups = {}) {
+    const nowParts = sofiaDateParts(Date.now());
+    const yNum = Number(nowParts.year);
+    const mNum = Number(nowParts.month);
+    const dNum = Number(nowParts.day);
+
+    const todayYmd = nowParts.ymd;
+    const currentYm = nowParts.ym;
+    const currentYear = nowParts.year;
+
+    const last7List = buildSofiaPastDatesSet(yNum, mNum, dNum, 7);
+    const last30List = buildSofiaPastDatesSet(yNum, mNum, dNum, 30);
+    const last365List = buildSofiaPastDatesSet(yNum, mNum, dNum, 365);
+
+    const last7Set = new Set(last7List);
+    const last30Set = new Set(last30List);
+    const last365Set = new Set(last365List);
+
+    // Monday-start current calendar week in Sofia
+    const todayUtcDow = new Date(Date.UTC(yNum, mNum - 1, dNum)).getUTCDay();
+    const daysSinceMonday = (todayUtcDow + 6) % 7;
+    const calWeekSet = new Set(buildSofiaPastDatesSet(yNum, mNum, dNum, daysSinceMonday + 1));
+
+    let todayViews = 0;
+    let weekViews = 0;
+    let calWeekViews = 0;
+    let monthViews = 0;
+    let calMonthViews = 0;
+    let yearViews = 0;
+    let calYearViews = 0;
+    let totalViews = 0;
+
+    const todayUniq = new Set();
+    const weekUniq = new Set();
+    const monthUniq = new Set();
+    const yearUniq = new Set();
+    const totalUniq = new Set();
+
+    const hourlyToday = new Array(24).fill(0);
+    const dailyCountsMap = {};
+    const monthlyYearCounts = new Array(12).fill(0);
+
+    const locationCounts = new Map();
+    const sourceCounts = new Map();
+    const deviceCounts = { mobile: 0, desktop: 0, tablet: 0 };
+
+    // 1. Include any historical rolled-up daily view counts (if vault ever compacts >15,000 old entries)
+    if (dailyRollups && typeof dailyRollups === "object") {
+      for (const [ymd, cntRaw] of Object.entries(dailyRollups)) {
+        const cnt = Number(cntRaw || 0);
+        if (cnt <= 0) continue;
+        totalViews += cnt;
+        dailyCountsMap[ymd] = (dailyCountsMap[ymd] || 0) + cnt;
+        if (ymd === todayYmd) todayViews += cnt;
+        if (last7Set.has(ymd)) weekViews += cnt;
+        if (calWeekSet.has(ymd)) calWeekViews += cnt;
+        if (last30Set.has(ymd)) monthViews += cnt;
+        if (ymd.startsWith(currentYm)) calMonthViews += cnt;
+        if (last365Set.has(ymd)) yearViews += cnt;
+        if (ymd.startsWith(currentYear)) {
+          calYearViews += cnt;
+          const mIdx = Number(ymd.slice(5, 7)) - 1;
+          if (mIdx >= 0 && mIdx < 12) monthlyYearCounts[mIdx] += cnt;
+        }
+      }
+    }
+
+    // 2. Aggregate all detailed decrypted visits
+    for (const v of visits) {
+      const ymd = v.ymd || todayYmd;
+      const vid = v.vid || v.id;
+
+      totalViews++;
+      totalUniq.add(vid);
+      dailyCountsMap[ymd] = (dailyCountsMap[ymd] || 0) + 1;
+
+      if (ymd === todayYmd) {
+        todayViews++;
+        todayUniq.add(vid);
+        const hr = Number((v.tm || "00").slice(0, 2));
+        if (hr >= 0 && hr < 24) hourlyToday[hr]++;
+      }
+      if (last7Set.has(ymd)) {
+        weekViews++;
+        weekUniq.add(vid);
+      }
+      if (calWeekSet.has(ymd)) {
+        calWeekViews++;
+      }
+      if (last30Set.has(ymd)) {
+        monthViews++;
+        monthUniq.add(vid);
+      }
+      if (ymd.startsWith(currentYm)) {
+        calMonthViews++;
+      }
+      if (last365Set.has(ymd)) {
+        yearViews++;
+        yearUniq.add(vid);
+      }
+      if (ymd.startsWith(currentYear)) {
+        calYearViews++;
+        const mIdx = Number(ymd.slice(5, 7)) - 1;
+        if (mIdx >= 0 && mIdx < 12) monthlyYearCounts[mIdx]++;
+      }
+
+      const flag = countryCodeToFlag(v.cc);
+      const locLabel = v.ci
+        ? `${v.ci}, ${v.cn || "България"}`
+        : v.cn || "Неизвестна локация";
+      const locKey = `${flag} ${locLabel}`;
+      locationCounts.set(locKey, (locationCounts.get(locKey) || 0) + 1);
+
+      const srcLabel = v.src || "Директно";
+      sourceCounts.set(srcLabel, (sourceCounts.get(srcLabel) || 0) + 1);
+
+      const devKey = v.dev === "desktop" ? "desktop" : v.dev === "tablet" ? "tablet" : "mobile";
+      deviceCounts[devKey]++;
+    }
+
+    const BG_MONTHS_SHORT = [
+      "Яну",
+      "Фев",
+      "Мар",
+      "Апр",
+      "Май",
+      "Юни",
+      "Юли",
+      "Авг",
+      "Сеп",
+      "Окт",
+      "Ное",
+      "Дек",
+    ];
+
+    const seriesTodayHours = hourlyToday.map((count, hr) => ({
+      label: `${String(hr).padStart(2, "0")}:00`,
+      shortLabel: `${String(hr).padStart(2, "0")}ч`,
+      count,
+    }));
+
+    const seriesLast7Days = last7List.map((ymd) => ({
+      label: `${ymd.slice(8, 10)}.${ymd.slice(5, 7)}.${ymd.slice(0, 4)}`,
+      shortLabel: `${ymd.slice(8, 10)}.${ymd.slice(5, 7)}`,
+      count: dailyCountsMap[ymd] || 0,
+    }));
+
+    const seriesLast30Days = last30List.map((ymd) => ({
+      label: `${ymd.slice(8, 10)}.${ymd.slice(5, 7)}.${ymd.slice(0, 4)}`,
+      shortLabel: `${ymd.slice(8, 10)}.${ymd.slice(5, 7)}`,
+      count: dailyCountsMap[ymd] || 0,
+    }));
+
+    const seriesYearMonths = monthlyYearCounts.map((count, idx) => ({
+      label: `${BG_MONTHS_SHORT[idx]} ${currentYear}`,
+      shortLabel: BG_MONTHS_SHORT[idx],
+      count,
+    }));
+
+    const baseTotalForPct = Math.max(1, visits.length);
+    const topLocations = Array.from(locationCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([label, count]) => ({
+        label,
+        count,
+        pct: Math.round((count / baseTotalForPct) * 100),
+      }));
+
+    const topSources = Array.from(sourceCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([label, count]) => ({
+        label,
+        count,
+        pct: Math.round((count / baseTotalForPct) * 100),
+      }));
+
+    return {
+      todayYmd,
+      currentYear,
+      todayViews,
+      todayUnique: todayUniq.size,
+      weekViews,
+      calWeekViews,
+      weekUnique: weekUniq.size,
+      monthViews,
+      calMonthViews,
+      monthUnique: monthUniq.size,
+      yearViews,
+      calYearViews,
+      yearUnique: yearUniq.size,
+      totalViews,
+      totalUnique: totalUniq.size,
+      deviceCounts,
+      topLocations,
+      topSources,
+      charts: {
+        today: seriesTodayHours,
+        week: seriesLast7Days,
+        month: seriesLast30Days,
+        year: seriesYearMonths,
+      },
+      filterSets: {
+        todayYmd,
+        last7: Array.from(last7Set),
+        last30: Array.from(last30Set),
+        last365: Array.from(last365Set),
+      },
+    };
+  }
+
+  async function adminLoadVisitors() {
+    if (!unlockedPrivateKey) {
+      const restored = await tryRestoreSavedAdminSession();
+      if (!restored) throw new Error("Необходим е вход в Админ панела.");
+    }
+
+    const [visVault, liveTopicVisits] = await Promise.all([
+      fetchVisitorsVaultArchive(),
+      pollNtfyTopicEnvelopes(CLOUD_CONFIG.visitorsTopic, "vis_"),
+    ]);
+
+    const envById = new Map();
+    for (const e of (visVault && visVault.archivedVisits) || []) {
+      if (e && e.id) envById.set(e.id, e);
+    }
+    for (const e of liveTopicVisits) {
+      if (e && e.id) envById.set(e.id, e);
+    }
+    for (const [id, e] of memoryVisitorEnvelopes.entries()) {
+      envById.set(id, e);
+    }
+
+    const sortedEnvelopes = Array.from(envById.values()).sort(
+      (a, b) => Number(b.ts || 0) - Number(a.ts || 0)
+    );
+
+    const uncachedEnvelopes = sortedEnvelopes.filter((e) => !decryptedVisitorCache.has(e.id));
+
+    // Decrypt in fast parallel batches
+    const BATCH_SIZE = 40;
+    for (let i = 0; i < uncachedEnvelopes.length; i += BATCH_SIZE) {
+      const slice = uncachedEnvelopes.slice(i, i + BATCH_SIZE);
+      await Promise.all(
+        slice.map(async (env) => {
+          try {
+            const payload = await decryptEventEnvelope(unlockedPrivateKey, env);
+            if (payload && payload.type === "visit" && payload.v) {
+              const parts = sofiaDateParts(env.ts);
+              decryptedVisitorCache.set(env.id, {
+                id: env.id,
+                ts: Number(env.ts || 0),
+                ymd: env.d || parts.ymd,
+                dt: payload.v.dt || parts.dmy,
+                tm: payload.v.tm || parts.hms,
+                vid: payload.v.vid || "ANON",
+                ip: payload.v.ip || "",
+                cc: payload.v.cc || "",
+                flag: countryCodeToFlag(payload.v.cc),
+                cn: payload.v.cn || "Неизвестна държава",
+                ci: payload.v.ci || "",
+                rg: payload.v.rg || "",
+                isp: payload.v.isp || "",
+                src: payload.v.src || "Директно",
+                ref: payload.v.ref || "",
+                dev: payload.v.dev || "mobile",
+                os: payload.v.os || "",
+                br: payload.v.br || "",
+                scr: payload.v.scr || "",
+                lng: payload.v.lng || "",
+                pg: payload.v.pg || "/",
+              });
+            }
+          } catch {
+            // skip undecryptable envelope
+          }
+        })
+      );
+    }
+
+    // Track visit count per visitor ID so admin sees 1st / 2nd / 3rd visit badges
+    const chronological = [];
+    for (let idx = sortedEnvelopes.length - 1; idx >= 0; idx--) {
+      const dec = decryptedVisitorCache.get(sortedEnvelopes[idx].id);
+      if (dec) chronological.push(dec);
+    }
+
+    const visitSeqByVid = new Map();
+    const visitsNewestFirst = [];
+    for (const item of chronological) {
+      const seq = (visitSeqByVid.get(item.vid) || 0) + 1;
+      visitSeqByVid.set(item.vid, seq);
+      visitsNewestFirst.push({ ...item, visitNumber: seq });
+    }
+    visitsNewestFirst.reverse();
+
+    const dailyRollups = (visVault && visVault.dailyRollups) || {};
+    const analytics = computeVisitorAnalytics(visitsNewestFirst, dailyRollups);
+
+    return {
+      ok: true,
+      visits: visitsNewestFirst,
+      analytics,
+    };
+  }
+
+  function adminSubscribeVisitorsLive(onVisitorEnvelopeReceived) {
+    if (typeof EventSource === "undefined") return () => {};
+    let es = null;
+    try {
+      es = new EventSource(`https://ntfy.sh/${CLOUD_CONFIG.visitorsTopic}/sse`);
+      es.onmessage = (evt) => {
+        try {
+          const outer = JSON.parse(evt.data);
+          const msgStr = outer && outer.message ? outer.message : evt.data;
+          const env = JSON.parse(msgStr);
+          if (
+            env &&
+            env.id &&
+            String(env.id).startsWith("vis_") &&
+            env.k === "p256" &&
+            !memoryVisitorEnvelopes.has(env.id)
+          ) {
+            memoryVisitorEnvelopes.set(env.id, env);
+            if (typeof onVisitorEnvelopeReceived === "function") {
+              onVisitorEnvelopeReceived(env);
+            }
+          }
+        } catch {
+          // ignore keepalive pings
+        }
+      };
+    } catch {
+      return () => {};
+    }
+    return () => {
+      try {
+        es?.close();
+      } catch {
+        // ignore
+      }
+    };
+  }
+
   function adminSubscribeLive(onOrderEnvelopeReceived) {
     if (typeof EventSource === "undefined") return () => {};
     let es = null;
@@ -1170,11 +2118,13 @@
     getPublicCatalog,
     createCustomerOrder,
     checkOrderStatuses,
+    trackStorefrontVisit,
     tryRestoreSavedAdminSession,
     adminLogin,
     adminLogout,
     isAdminUnlocked,
     adminLoadBootstrap,
+    adminLoadVisitors,
     adminUpdateOrder,
     adminDeleteOrder,
     adminSaveProduct,
@@ -1182,5 +2132,6 @@
     adminDeleteProduct,
     adminChangePassword,
     adminSubscribeLive,
+    adminSubscribeVisitorsLive,
   };
 })(window);
