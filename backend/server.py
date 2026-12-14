@@ -78,6 +78,10 @@ def default_snapshot() -> Dict[str, Any]:
         "orders": [],
         "customProducts": [],
         "productOverrides": {},
+        "catalogSettings": {
+            "stockDisplayMode": "exact",
+            "lowStockThreshold": 3,
+        },
         "settings": {
             "telegramBotToken": "",
             "telegramChatId": "",
@@ -124,6 +128,7 @@ class StoreState:
         base.setdefault("orders", [])
         base.setdefault("customProducts", [])
         base.setdefault("productOverrides", {})
+        base.setdefault("catalogSettings", {"stockDisplayMode": "exact", "lowStockThreshold": 3})
         base.setdefault("settings", {"telegramBotToken": "", "telegramChatId": "", "storePhone": ""})
         self.data = base
 
@@ -402,15 +407,28 @@ class CustomProductIn(BaseModel):
     shortNotes: str = Field(..., min_length=2, max_length=350)
     description: Optional[str] = Field(default=None, max_length=1500)
     inStock: bool = True
+    stockQty: Optional[int] = Field(default=None, ge=0, le=99999)
 
 
 class ProductOverrideIn(BaseModel):
     inStock: Optional[bool] = None
+    stockQty: Optional[int] = Field(default=None, ge=0, le=99999)
+    clearStockQty: Optional[bool] = None
     hidden: Optional[bool] = None
     priceEur: Optional[float] = Field(default=None, gt=0, le=5000)
     name: Optional[str] = Field(default=None, max_length=200)
     shortNotes: Optional[str] = Field(default=None, max_length=350)
     badge: Optional[str] = Field(default=None, max_length=100)
+
+
+class CatalogSettingsIn(BaseModel):
+    stockDisplayMode: Optional[Literal["exact", "low_only", "status_only"]] = None
+    lowStockThreshold: Optional[int] = Field(default=None, ge=1, le=100)
+
+
+class BatchStockIn(BaseModel):
+    stocks: Dict[str, Optional[int]] = Field(default_factory=dict)
+    catalogSettings: Optional[CatalogSettingsIn] = None
 
 
 class PasswordChangeIn(BaseModel):
@@ -428,6 +446,44 @@ class AdminSettingsIn(BaseModel):
 # ==============================================================================
 # Domain Helpers
 # ==============================================================================
+
+
+def normalize_stock_qty(val: Any) -> Optional[int]:
+    if val is None or val == "":
+        return None
+    try:
+        n = int(val)
+    except (TypeError, ValueError):
+        return None
+    return max(0, min(99999, n))
+
+
+def adjust_server_stock(items: List[Dict[str, Any]], direction: int = -1) -> Dict[str, int]:
+    overrides = STORE.data.setdefault("productOverrides", {})
+    customs = STORE.data.get("customProducts", [])
+    adjusted: Dict[str, int] = {}
+    for item in items:
+        pid = str(item.get("productId") or "").strip()
+        qty = max(0, int(item.get("qty") or 0))
+        if not pid or qty <= 0:
+            continue
+        cur_ov = overrides.get(pid, {})
+        custom_match = next((cp for cp in customs if cp.get("id") == pid), None)
+        raw_qty = cur_ov.get("stockQty")
+        if raw_qty is None and custom_match is not None:
+            raw_qty = custom_match.get("stockQty")
+        cur_qty = normalize_stock_qty(raw_qty)
+        if cur_qty is None:
+            continue
+        next_qty = max(0, min(99999, cur_qty + qty * (-1 if direction < 0 else 1)))
+        cur_ov["stockQty"] = next_qty
+        cur_ov["inStock"] = next_qty > 0
+        overrides[pid] = cur_ov
+        if custom_match is not None:
+            custom_match["stockQty"] = next_qty
+            custom_match["inStock"] = next_qty > 0
+        adjusted[pid] = adjusted.get(pid, 0) + qty
+    return adjusted
 
 
 def detect_courier(office_text: str) -> str:
@@ -554,6 +610,9 @@ async def api_get_catalog():
     return {
         "customProducts": STORE.data.get("customProducts", []),
         "productOverrides": STORE.data.get("productOverrides", {}),
+        "catalogSettings": STORE.data.get(
+            "catalogSettings", {"stockDisplayMode": "exact", "lowStockThreshold": 3}
+        ),
     }
 
 
@@ -594,6 +653,10 @@ async def api_create_order(payload: OrderCreateIn, request: Request):
     )
     lookup_key = secrets.token_urlsafe(18)
 
+    stock_deducted_map: Dict[str, int] = {}
+    if (payload.source or "storefront") != "admin_demo":
+        stock_deducted_map = adjust_server_stock(order_items, direction=-1)
+
     order_obj: Dict[str, Any] = {
         "id": f"ord_{int(now_dt.timestamp() * 1000)}_{secrets.token_hex(3)}",
         "orderNumber": order_number,
@@ -617,6 +680,7 @@ async def api_create_order(payload: OrderCreateIn, request: Request):
         "totalQty": total_qty,
         "subtotalEur": subtotal_eur,
         "subtotalBgn": round(subtotal_eur * BGN_PER_EUR, 2),
+        "stockDeductedMap": stock_deducted_map,
         "lookupKey": lookup_key,
         "source": payload.source or "storefront",
     }
@@ -718,6 +782,9 @@ async def api_admin_bootstrap(refresh: int = 0):
         "stats": compute_stats(raw_orders),
         "customProducts": STORE.data.get("customProducts", []),
         "productOverrides": STORE.data.get("productOverrides", {}),
+        "catalogSettings": STORE.data.get(
+            "catalogSettings", {"stockDisplayMode": "exact", "lowStockThreshold": 3}
+        ),
         "settings": {
             "telegramConfigured": bool(settings.get("telegramBotToken") and settings.get("telegramChatId")),
             "telegramChatId": settings.get("telegramChatId", ""),
@@ -751,8 +818,16 @@ async def api_admin_update_order(order_id: str, patch: AdminOrderPatchIn):
     if not target:
         raise HTTPException(status_code=404, detail="Поръчката не е намерена.")
 
+    prev_status = target.get("status", "new")
     if patch.status is not None:
         target["status"] = patch.status
+        deducted_map = target.get("stockDeductedMap") or {}
+        if deducted_map and target.get("source") != "admin_demo":
+            items_to_adj = [{"productId": k, "qty": v} for k, v in deducted_map.items()]
+            if prev_status != "cancelled" and patch.status == "cancelled":
+                adjust_server_stock(items_to_adj, direction=1)
+            elif prev_status == "cancelled" and patch.status != "cancelled":
+                adjust_server_stock(items_to_adj, direction=-1)
     if patch.trackingNumber is not None:
         target["trackingNumber"] = patch.trackingNumber.strip()
     if patch.courier is not None:
@@ -790,6 +865,11 @@ async def api_admin_delete_order(order_id: str):
         raise HTTPException(status_code=404, detail="Поръчката не е намерена.")
 
     removed = orders.pop(idx)
+    if removed.get("status", "new") != "cancelled" and removed.get("source") != "admin_demo":
+        deducted_map = removed.get("stockDeductedMap") or {}
+        if deducted_map:
+            items_to_adj = [{"productId": k, "qty": v} for k, v in deducted_map.items()]
+            adjust_server_stock(items_to_adj, direction=1)
     STORE.schedule_sync(f"admin: delete {removed.get('orderNumber')}")
     return {"ok": True, "stats": compute_stats(orders)}
 
@@ -799,6 +879,8 @@ async def api_admin_save_custom_product(payload: CustomProductIn):
     products = STORE.data.setdefault("customProducts", [])
     prod_id = (payload.id or "").strip() or f"custom-{int(time.time() * 1000)}"
     is_perfume = payload.type == "perfume"
+    norm_stock = normalize_stock_qty(payload.stockQty)
+    effective_in_stock = (norm_stock > 0) if norm_stock is not None else bool(payload.inStock)
 
     item_obj = {
         "id": prod_id,
@@ -817,7 +899,8 @@ async def api_admin_save_custom_product(payload: CustomProductIn):
         "shortNotes": payload.shortNotes.strip(),
         "description": (payload.description or "").strip()
         or f"{payload.name.strip()} — {payload.shortNotes.strip()}. Изпраща се с Еконт или Спиди с опция Преглед (доставката е за сметка на купувача).",
-        "inStock": bool(payload.inStock),
+        "inStock": effective_in_stock,
+        "stockQty": norm_stock,
         "specs": {
             "format": (
                 "6 ml стъклено рол-он шишенце със сребриста капачка"
@@ -837,25 +920,58 @@ async def api_admin_save_custom_product(payload: CustomProductIn):
     else:
         products.insert(0, item_obj)
 
+    if norm_stock is not None:
+        overrides = STORE.data.setdefault("productOverrides", {})
+        cur = overrides.get(prod_id, {})
+        cur["stockQty"] = norm_stock
+        cur["inStock"] = effective_in_stock
+        overrides[prod_id] = cur
+
     STORE.schedule_sync(f"admin: save product {prod_id}")
-    return {"ok": True, "product": item_obj, "customProducts": products}
+    return {
+        "ok": True,
+        "product": item_obj,
+        "customProducts": products,
+        "productOverrides": STORE.data.get("productOverrides", {}),
+    }
 
 
 @app.patch("/api/admin/products/override/{product_id}", dependencies=[Depends(require_admin)])
 async def api_admin_override_product(product_id: str, payload: ProductOverrideIn):
     overrides = STORE.data.setdefault("productOverrides", {})
     cur = overrides.get(product_id, {})
+
+    if payload.clearStockQty:
+        cur["stockQty"] = None
+    elif payload.stockQty is not None:
+        norm_qty = normalize_stock_qty(payload.stockQty)
+        cur["stockQty"] = norm_qty
+        if norm_qty == 0:
+            cur["inStock"] = False
+        elif norm_qty is not None and norm_qty > 0 and payload.inStock is None:
+            cur["inStock"] = True
+
     for field in ("inStock", "hidden", "priceEur", "name", "shortNotes", "badge"):
         val = getattr(payload, field)
         if val is not None:
             cur[field] = round(float(val), 2) if field == "priceEur" else val
+
+    if payload.inStock is False and payload.stockQty is None and not payload.clearStockQty:
+        if cur.get("stockQty") is not None:
+            cur["stockQty"] = 0
+    elif payload.inStock is True and payload.stockQty is None and not payload.clearStockQty:
+        if cur.get("stockQty") == 0:
+            cur["stockQty"] = 1
+
     overrides[product_id] = cur
 
     # Also mirror onto customProducts if it's a custom item
     for cp in STORE.data.get("customProducts", []):
         if cp.get("id") == product_id:
-            if payload.inStock is not None:
-                cp["inStock"] = payload.inStock
+            if "stockQty" in cur:
+                cp["stockQty"] = cur["stockQty"]
+            if "inStock" in cur:
+                cp["inStock"] = cur["inStock"]
             if payload.priceEur is not None:
                 cp["priceEur"] = round(float(payload.priceEur), 2)
             if payload.name is not None:
@@ -866,7 +982,62 @@ async def api_admin_override_product(product_id: str, payload: ProductOverrideIn
                 cp["badge"] = payload.badge.strip()
 
     STORE.schedule_sync(f"admin: override product {product_id}")
-    return {"ok": True, "productOverrides": overrides, "customProducts": STORE.data.get("customProducts", [])}
+    return {
+        "ok": True,
+        "productOverrides": overrides,
+        "customProducts": STORE.data.get("customProducts", []),
+        "catalogSettings": STORE.data.get("catalogSettings", {}),
+    }
+
+
+@app.post("/api/admin/catalog-batch", dependencies=[Depends(require_admin)])
+async def api_admin_batch_stock(payload: BatchStockIn):
+    overrides = STORE.data.setdefault("productOverrides", {})
+    customs = STORE.data.get("customProducts", [])
+    for pid, raw_qty in payload.stocks.items():
+        norm_qty = normalize_stock_qty(raw_qty)
+        cur = overrides.get(pid, {})
+        cur["stockQty"] = norm_qty
+        if norm_qty == 0:
+            cur["inStock"] = False
+        elif norm_qty is not None and norm_qty > 0:
+            cur["inStock"] = True
+        overrides[pid] = cur
+        for cp in customs:
+            if cp.get("id") == pid:
+                cp["stockQty"] = norm_qty
+                if "inStock" in cur:
+                    cp["inStock"] = cur["inStock"]
+
+    if payload.catalogSettings is not None:
+        cs = STORE.data.setdefault(
+            "catalogSettings", {"stockDisplayMode": "exact", "lowStockThreshold": 3}
+        )
+        if payload.catalogSettings.stockDisplayMode is not None:
+            cs["stockDisplayMode"] = payload.catalogSettings.stockDisplayMode
+        if payload.catalogSettings.lowStockThreshold is not None:
+            cs["lowStockThreshold"] = payload.catalogSettings.lowStockThreshold
+
+    STORE.schedule_sync("admin: batch warehouse stock update")
+    return {
+        "ok": True,
+        "productOverrides": overrides,
+        "customProducts": customs,
+        "catalogSettings": STORE.data.get("catalogSettings", {}),
+    }
+
+
+@app.post("/api/admin/catalog-settings", dependencies=[Depends(require_admin)])
+async def api_admin_catalog_settings(payload: CatalogSettingsIn):
+    cs = STORE.data.setdefault(
+        "catalogSettings", {"stockDisplayMode": "exact", "lowStockThreshold": 3}
+    )
+    if payload.stockDisplayMode is not None:
+        cs["stockDisplayMode"] = payload.stockDisplayMode
+    if payload.lowStockThreshold is not None:
+        cs["lowStockThreshold"] = payload.lowStockThreshold
+    STORE.schedule_sync("admin: update catalog display settings")
+    return {"ok": True, "catalogSettings": cs}
 
 
 @app.delete("/api/admin/products/{product_id}", dependencies=[Depends(require_admin)])

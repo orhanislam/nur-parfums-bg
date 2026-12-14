@@ -26,6 +26,7 @@
     ORDERS: "nur_boutique_orders_v3",
     CUSTOM_PRODUCTS: "nur_boutique_custom_products_v3",
     PRODUCT_OVERRIDES: "nur_boutique_product_overrides_v1",
+    CATALOG_SETTINGS: "nur_boutique_catalog_settings_v1",
     UNSYNCED_ORDERS: "nur_boutique_unsynced_orders_v1",
   };
 
@@ -202,6 +203,10 @@
   const state = {
     customProducts: loadJson(STORAGE_KEYS.CUSTOM_PRODUCTS, []),
     productOverrides: loadJson(STORAGE_KEYS.PRODUCT_OVERRIDES, {}),
+    catalogSettings: loadJson(STORAGE_KEYS.CATALOG_SETTINGS, {
+      stockDisplayMode: "exact",
+      lowStockThreshold: 3,
+    }),
     activeCategory: "all", // 'all' | 'perfume' | 'rug'
     favoritesOnly: false,
     searchQuery: "",
@@ -210,6 +215,71 @@
     deliveryMethod: "econt_office",
     orders: loadJson(STORAGE_KEYS.ORDERS, []),
   };
+
+  function normalizeStockQty(val) {
+    if (window.NurCloud?.normalizeStockQty) {
+      return window.NurCloud.normalizeStockQty(val);
+    }
+    if (val === null || val === undefined || val === "") return null;
+    const n = Number(val);
+    if (!Number.isFinite(n)) return null;
+    return Math.max(0, Math.min(99999, Math.floor(n)));
+  }
+
+  function getStockDisplayMeta(product) {
+    const mode = state.catalogSettings?.stockDisplayMode || "exact";
+    const lowThresh = Math.max(1, Number(state.catalogSettings?.lowStockThreshold || 3));
+    const qty = normalizeStockQty(product.stockQty);
+    const inStock = product.inStock !== false && (qty === null || qty > 0);
+
+    if (!inStock) {
+      return {
+        inStock: false,
+        qty: 0,
+        cls: "is-out",
+        lineText: "Изчерпан в момента",
+        lowTagText: "",
+      };
+    }
+
+    if (qty !== null && qty <= lowThresh) {
+      if (mode === "status_only") {
+        return {
+          inStock: true,
+          qty,
+          cls: "is-in",
+          lineText: "В наличност",
+          lowTagText: "",
+        };
+      }
+      const txt = qty === 1 ? "Последна 1 бройка!" : `Остават само ${qty} бр.`;
+      return {
+        inStock: true,
+        qty,
+        cls: "is-low",
+        lineText: txt,
+        lowTagText: txt,
+      };
+    }
+
+    if (qty !== null) {
+      return {
+        inStock: true,
+        qty,
+        cls: "is-in",
+        lineText: mode === "exact" ? `В наличност: ${qty} бр.` : "В наличност",
+        lowTagText: "",
+      };
+    }
+
+    return {
+      inStock: true,
+      qty: null,
+      cls: "is-untracked",
+      lineText: "",
+      lowTagText: "",
+    };
+  }
 
   function getAllProducts() {
     const raw = [...state.customProducts, ...DEFAULT_PRODUCTS];
@@ -220,13 +290,23 @@
       seen.add(item.id);
       const ov = state.productOverrides[item.id] || {};
       if (ov.hidden) continue;
+      const rawQty =
+        ov.stockQty !== undefined
+          ? ov.stockQty
+          : item.stockQty !== undefined
+          ? item.stockQty
+          : null;
+      const stockQty = normalizeStockQty(rawQty);
+      const rawInStock = ov.inStock !== undefined ? ov.inStock : item.inStock !== false;
+      const inStock = stockQty !== null ? stockQty > 0 && rawInStock !== false : rawInStock;
       merged.push({
         ...item,
         name: ov.name ?? item.name,
         priceEur: ov.priceEur ?? item.priceEur,
         shortNotes: ov.shortNotes ?? item.shortNotes,
         badge: ov.badge ?? item.badge,
-        inStock: ov.inStock !== undefined ? ov.inStock : item.inStock !== false,
+        stockQty,
+        inStock,
       });
     }
     const perfumes = merged.filter((p) => p.type === "perfume");
@@ -274,7 +354,8 @@
 
   function buildCardHtml(product) {
     const isFav = state.favorites.includes(product.id);
-    const inStock = product.inStock !== false;
+    const stockMeta = getStockDisplayMeta(product);
+    const inStock = stockMeta.inStock;
     const badgeClass = !inStock
       ? "sold-out-tag"
       : product.type === "perfume"
@@ -287,6 +368,11 @@
         <div class="product-media" data-action="quickview" data-id="${escapeHtml(product.id)}">
           <div class="product-badges">
             <span class="product-tag ${badgeClass}">${escapeHtml(badgeText)}</span>
+            ${
+              stockMeta.lowTagText
+                ? `<span class="product-tag low-stock-tag">${escapeHtml(stockMeta.lowTagText)}</span>`
+                : ""
+            }
           </div>
           <button type="button"
             class="fav-toggle-btn ${isFav ? "is-fav" : ""}"
@@ -314,6 +400,14 @@
           <p class="product-notes-line">${escapeHtml(product.shortNotes)}</p>
 
           <div class="product-footer">
+            ${
+              stockMeta.lineText
+                ? `<div class="product-stock-line ${stockMeta.cls}">
+                     <span class="product-stock-dot"></span>
+                     <span>${escapeHtml(stockMeta.lineText)}</span>
+                   </div>`
+                : ""
+            }
             <div class="price-block">
               <span class="price-eur-main">${formatEurMain(product.priceEur)}</span>
               <span class="price-bgn-sub">${toBgn(product.priceEur)} лв.</span>
@@ -344,7 +438,8 @@
   }
 
   function buildFeaturedRugShowcaseHtml(rug) {
-    const inStock = rug.inStock !== false;
+    const stockMeta = getStockDisplayMeta(rug);
+    const inStock = stockMeta.inStock;
     return `
       <article class="featured-rug-showcase" data-product-card="${escapeHtml(rug.id)}">
         <div class="rug-gallery-trio">
@@ -387,6 +482,15 @@
               <span>${escapeHtml(rug.specs?.format || "~ 70 × 110 см")}</span>
             </div>
           </div>
+
+          ${
+            stockMeta.lineText
+              ? `<div class="product-stock-line ${stockMeta.cls}" style="margin-bottom:10px;">
+                   <span class="product-stock-dot"></span>
+                   <span>${escapeHtml(stockMeta.lineText)}</span>
+                 </div>`
+              : ""
+          }
 
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;">
             <div>
@@ -484,12 +588,37 @@
   function addToCart(productId, qty) {
     const product = getAllProducts().find((p) => p.id === productId);
     if (!product) return false;
-    if (product.inStock === false) {
+    const stockQty = normalizeStockQty(product.stockQty);
+    if (product.inStock === false || stockQty === 0) {
       showToast("Този артикул е временно изчерпан.");
       return false;
     }
 
     const existing = state.cart.find((item) => item.productId === product.id);
+    const currentInCart = existing ? existing.qty : 0;
+    if (stockQty !== null && currentInCart + qty > stockQty) {
+      const remaining = Math.max(0, stockQty - currentInCart);
+      if (remaining <= 0) {
+        showToast(`В склада има общо ${stockQty} бр. от ${product.name} (вече са в количката).`);
+        return false;
+      }
+      if (existing) existing.qty = stockQty;
+      else {
+        state.cart.push({
+          productId: product.id,
+          name: product.name,
+          subtitle: product.subtitle,
+          image: product.image,
+          priceEur: product.priceEur,
+          qty: stockQty,
+        });
+      }
+      saveJson(STORAGE_KEYS.CART, state.cart);
+      renderCart();
+      showToast(`Максимална наличност: ${stockQty} бр. от ${product.name}.`);
+      return true;
+    }
+
     if (existing) {
       existing.qty += qty;
     } else {
@@ -512,7 +641,16 @@
   function updateCartQty(productId, delta) {
     const idx = state.cart.findIndex((i) => i.productId === productId);
     if (idx === -1) return;
-    state.cart[idx].qty += delta;
+    const nextQty = state.cart[idx].qty + delta;
+    if (delta > 0) {
+      const product = getAllProducts().find((p) => p.id === productId);
+      const stockQty = product ? normalizeStockQty(product.stockQty) : null;
+      if (stockQty !== null && nextQty > stockQty) {
+        showToast(`В наличност има само ${stockQty} бр. от ${state.cart[idx].name}.`);
+        return;
+      }
+    }
+    state.cart[idx].qty = nextQty;
     if (state.cart[idx].qty <= 0) {
       state.cart.splice(idx, 1);
     }
@@ -563,11 +701,22 @@
     checkoutWrap.style.display = "block";
     footerBox.style.display = "block";
 
+    const productsById = new Map(getAllProducts().map((p) => [p.id, p]));
+
     container.innerHTML = `
       <div class="cart-items-list">
         ${state.cart
-          .map(
-            (item) => `
+          .map((item) => {
+            const prod = productsById.get(item.productId);
+            const stockQty = prod ? normalizeStockQty(prod.stockQty) : null;
+            const atLimit = stockQty !== null && item.qty >= stockQty;
+            const overLimit = stockQty !== null && item.qty > stockQty;
+            const stockHint = overLimit
+              ? `<div style="font-size:11px;font-weight:700;color:var(--crimson-error);margin-top:4px;">Налични само ${stockQty} бр.</div>`
+              : atLimit && stockQty !== null
+              ? `<div style="font-size:11px;font-weight:600;color:var(--ink-muted);margin-top:4px;">Макс. наличност: ${stockQty} бр.</div>`
+              : "";
+            return `
           <div class="cart-item">
             <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" />
             <div>
@@ -576,8 +725,9 @@
               <div class="qty-controls">
                 <button type="button" class="qty-btn" data-cart-dec="${escapeHtml(item.productId)}" aria-label="Намали">−</button>
                 <span class="qty-val">${item.qty}</span>
-                <button type="button" class="qty-btn" data-cart-inc="${escapeHtml(item.productId)}" aria-label="Увеличи">+</button>
+                <button type="button" class="qty-btn" data-cart-inc="${escapeHtml(item.productId)}" aria-label="Увеличи" ${atLimit ? "disabled" : ""}>+</button>
               </div>
+              ${stockHint}
             </div>
             <div class="cart-item-right">
               <strong>${formatEurMain(item.priceEur * item.qty)}</strong>
@@ -585,8 +735,8 @@
               <button type="button" class="remove-item-btn" data-cart-rem="${escapeHtml(item.productId)}">Премахни</button>
             </div>
           </div>
-        `
-          )
+        `;
+          })
           .join("")}
       </div>
     `;
@@ -635,6 +785,8 @@
     let activeImg = initialImg || product.image;
 
     function renderQv() {
+      const stockMeta = getStockDisplayMeta(product);
+      const inStock = stockMeta.inStock;
       const switcherHtml = product.detailImage
         ? `
           <div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px;">
@@ -700,6 +852,14 @@
             <h2 id="modal-aria-title" style="font-family:var(--font-serif);font-size:29px;font-weight:600;margin:0 0 10px;line-height:1.14;">
               ${escapeHtml(product.name)}
             </h2>
+            ${
+              stockMeta.lineText
+                ? `<div class="product-stock-line ${stockMeta.cls}" style="margin-bottom:10px;">
+                     <span class="product-stock-dot"></span>
+                     <span>${escapeHtml(stockMeta.lineText)}</span>
+                   </div>`
+                : ""
+            }
             <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px;">
               <span style="font-size:25px;font-weight:800;">${formatEurMain(product.priceEur)}</span>
               <span style="font-size:14px;color:var(--ink-muted);font-weight:600;">(${toBgn(product.priceEur)} лв.)</span>
@@ -719,8 +879,10 @@
             </div>
 
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-              <button type="button" class="btn-primary" id="qv-add-cart-btn">Добави в количката</button>
-              <button type="button" class="btn-secondary" id="qv-order-econt-btn">Поръчай веднага</button>
+              <button type="button" class="btn-primary" id="qv-add-cart-btn" ${!inStock ? "disabled" : ""}>${
+                inStock ? "Добави в количката" : "Изчерпан"
+              }</button>
+              <button type="button" class="btn-secondary" id="qv-order-econt-btn" ${!inStock ? "disabled" : ""}>Поръчай веднага</button>
             </div>
           </div>
         </div>
@@ -740,17 +902,19 @@
       });
 
       document.getElementById("qv-add-cart-btn")?.addEventListener("click", () => {
-        addToCart(product.id, 1);
-        closeAllOverlays();
+        if (addToCart(product.id, 1)) {
+          closeAllOverlays();
+        }
       });
 
       document.getElementById("qv-order-econt-btn")?.addEventListener("click", () => {
-        addToCart(product.id, 1);
-        openCartDrawer();
-        setTimeout(() => {
-          document.getElementById("econt-checkout-form")?.scrollIntoView({ behavior: "smooth" });
-          document.getElementById("cust-name")?.focus();
-        }, 200);
+        if (addToCart(product.id, 1)) {
+          openCartDrawer();
+          setTimeout(() => {
+            document.getElementById("econt-checkout-form")?.scrollIntoView({ behavior: "smooth" });
+            document.getElementById("cust-name")?.focus();
+          }, 200);
+        }
       });
     }
 
@@ -845,10 +1009,10 @@
     cancelled: { label: "Отказана", cls: "st-cancelled" },
   };
 
-  async function fetchLiveCatalog() {
+  async function fetchLiveCatalog(forceFresh = false) {
     if (!window.NurCloud) return;
     try {
-      const data = await window.NurCloud.getPublicCatalog(false);
+      const data = await window.NurCloud.getPublicCatalog(forceFresh);
       if (data && Array.isArray(data.customProducts)) {
         state.customProducts = data.customProducts;
         saveJson(STORAGE_KEYS.CUSTOM_PRODUCTS, state.customProducts);
@@ -857,7 +1021,12 @@
         state.productOverrides = data.productOverrides;
         saveJson(STORAGE_KEYS.PRODUCT_OVERRIDES, state.productOverrides);
       }
+      if (data && data.catalogSettings && typeof data.catalogSettings === "object") {
+        state.catalogSettings = data.catalogSettings;
+        saveJson(STORAGE_KEYS.CATALOG_SETTINGS, state.catalogSettings);
+      }
       renderCatalog();
+      renderCart();
     } catch {
       // Keep fast local catalog fallback
     }
@@ -1241,6 +1410,22 @@
 
       if (errEl) errEl.style.display = "none";
 
+      // Verify cart items against current warehouse stock before submitting
+      const catalogProducts = new Map(getAllProducts().map((p) => [p.id, p]));
+      for (const item of state.cart) {
+        const prod = catalogProducts.get(item.productId);
+        if (!prod) continue;
+        const avail = normalizeStockQty(prod.stockQty);
+        if (prod.inStock === false || avail === 0) {
+          return showErr(`Артикулът „${item.name}“ в момента е изчерпан. Моля, премахнете го от количката.`);
+        }
+        if (avail !== null && item.qty > avail) {
+          return showErr(
+            `От „${item.name}“ има само ${avail} бр. в склада (в количката сте избрали ${item.qty} бр.).`
+          );
+        }
+      }
+
       const totals = computeCartTotals();
       const orderNumber = `#NUR-${Math.floor(100000 + Math.random() * 900000)}`;
       const nowStr = new Date().toLocaleString("bg-BG", {
@@ -1300,6 +1485,7 @@
       saveJson(STORAGE_KEYS.CART, state.cart);
       document.getElementById("econt-checkout-form")?.reset();
       renderCart();
+      fetchLiveCatalog(true);
 
       openOrderReceiptModal(finalOrder);
     });

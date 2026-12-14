@@ -25,6 +25,7 @@
     catalogIndexId: "ff808181a2289a8e01a270735fda2805",
     sseTopic: "nur_butik_live_8e04cba273a824f9f06461f7db66",
     visitorsTopic: "nur_butik_vis_e2ee_9c41f7a2d805b3e6c194",
+    catalogTopic: "nur_butik_cat_pub_4f8a2d1c9e73b605a128",
     pushAlertTopic: "nur_butik_orders_ring_73a824f9f064",
     publicKeyRawB64:
       "BCgv84t1rVsOWNeiJrWtaxsby8ZK7zWo9xu3yxGVWeuVA4PTnZcW20Exgg2U9bH275VYB4ZwmdP/3IVX/Rw4Q70=",
@@ -39,8 +40,12 @@
   };
 
   const ADMIN_SESSION_STORAGE = "nur_butik_e2ee_admin_session_v3";
-  const CATALOG_CACHE_KEY = "nur_butik_pub_cat_cache_v3";
+  const CATALOG_CACHE_KEY = "nur_butik_pub_cat_cache_v4";
   const OWNER_IGNORE_DEVICE_KEY = "nur_butik_owner_ignore_device_v1";
+  const DEFAULT_CATALOG_SETTINGS = {
+    stockDisplayMode: "exact", // 'exact' | 'low_only' | 'status_only'
+    lowStockThreshold: 3,
+  };
 
   const subtle = global.crypto && global.crypto.subtle;
 
@@ -50,11 +55,35 @@
   let unlockedKeyVersionMs = 0;
   let isUsingDefaultPassword = true;
   let visitTrackedThisPageLoad = false;
+  let latestMemoryCatalog = null;
   const memoryEnvelopes = new Map();
   const memoryVisitorEnvelopes = new Map();
   const decryptedVisitorCache = new Map();
   const decryptedVisitorRuleCache = new Map();
   const blobObjectCache = new Map();
+
+  function normalizeStockQty(val) {
+    if (val === null || val === undefined || val === "") return null;
+    const n = Number(val);
+    if (!Number.isFinite(n)) return null;
+    return Math.max(0, Math.min(99999, Math.floor(n)));
+  }
+
+  function normalizeCatalogSettings(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const mode = ["exact", "low_only", "status_only"].includes(src.stockDisplayMode)
+      ? src.stockDisplayMode
+      : DEFAULT_CATALOG_SETTINGS.stockDisplayMode;
+    const rawThresh = Number(src.lowStockThreshold);
+    const lowStockThreshold =
+      Number.isFinite(rawThresh) && rawThresh >= 1 && rawThresh <= 100
+        ? Math.floor(rawThresh)
+        : DEFAULT_CATALOG_SETTINGS.lowStockThreshold;
+    return {
+      stockDisplayMode: mode,
+      lowStockThreshold,
+    };
+  }
 
   /* ==========================================================================
      Binary & Web Crypto Utilities (ECDH P-256 + SHA-256 + AES-256-GCM)
@@ -473,14 +502,95 @@
      Public Storefront Methods
      ========================================================================== */
 
+  async function pollNtfyCatalogUpdates() {
+    if (!CLOUD_CONFIG.catalogTopic) return [];
+    try {
+      const resp = await fetch(
+        `https://ntfy.sh/${CLOUD_CONFIG.catalogTopic}/json?poll=1&since=12h`,
+        {
+          method: "GET",
+          credentials: "omit",
+          cache: "no-store",
+        }
+      );
+      if (!resp.ok) return [];
+      const text = await resp.text();
+      if (!text) return [];
+      const updates = [];
+      for (const line of text.split("\n")) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          const outer = JSON.parse(trimmed);
+          if (outer && outer.event && outer.event !== "message") continue;
+          const msgStr =
+            outer && typeof outer.message === "string" ? outer.message : trimmed;
+          const payload = JSON.parse(msgStr);
+          if (
+            payload &&
+            (payload.type === "catalog_snapshot" || payload.type === "catalog_overrides")
+          ) {
+            updates.push(payload);
+          }
+        } catch {
+          // skip non-JSON line
+        }
+      }
+      updates.sort((a, b) => Number(a.updatedAt || a.ts || 0) - Number(b.updatedAt || b.ts || 0));
+      return updates;
+    } catch {
+      return [];
+    }
+  }
+
+  async function publishNtfyCatalogUpdate(nextCatalog) {
+    if (!CLOUD_CONFIG.catalogTopic) return false;
+    try {
+      const fullMsg = JSON.stringify({
+        type: "catalog_snapshot",
+        updatedAt: nextCatalog.updatedAt,
+        catalog: nextCatalog,
+      });
+      const bodyStr =
+        fullMsg.length <= 3700
+          ? fullMsg
+          : JSON.stringify({
+              type: "catalog_overrides",
+              updatedAt: nextCatalog.updatedAt,
+              productOverrides: nextCatalog.productOverrides || {},
+              catalogSettings: nextCatalog.catalogSettings || DEFAULT_CATALOG_SETTINGS,
+            });
+      if (bodyStr.length > 3950) return false;
+      const resp = await fetch(`https://ntfy.sh/${CLOUD_CONFIG.catalogTopic}`, {
+        method: "POST",
+        credentials: "omit",
+        cache: "no-store",
+        body: bodyStr,
+      });
+      return resp.ok;
+    } catch {
+      return false;
+    }
+  }
+
   async function getPublicCatalog(forceFresh = false) {
     if (!forceFresh) {
+      if (latestMemoryCatalog) {
+        return latestMemoryCatalog;
+      }
       try {
         const raw = sessionStorage.getItem(CATALOG_CACHE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Date.now() - Number(parsed.ts || 0) < 45000) {
-            return parsed.catalog;
+          if (Date.now() - Number(parsed.ts || 0) < 45000 && parsed.catalog) {
+            return {
+              customProducts: Array.isArray(parsed.catalog.customProducts)
+                ? parsed.catalog.customProducts
+                : [],
+              productOverrides: parsed.catalog.productOverrides || {},
+              catalogSettings: normalizeCatalogSettings(parsed.catalog.catalogSettings),
+              updatedAt: Number(parsed.catalog.updatedAt || 0),
+            };
           }
         }
       } catch {
@@ -488,35 +598,85 @@
       }
     }
 
-    let bestCatalog = { customProducts: [], productOverrides: {}, updatedAt: 0 };
+    let bestCatalog = {
+      customProducts: [],
+      productOverrides: {},
+      catalogSettings: normalizeCatalogSettings(null),
+      updatedAt: 0,
+    };
 
-    const vault = await fetchVaultArchive();
+    const [vault, ntfyUpdates, relayCat] = await Promise.all([
+      fetchVaultArchive(),
+      pollNtfyCatalogUpdates(),
+      (async () => {
+        try {
+          const catPtr = await getRelayObj(CLOUD_CONFIG.catalogIndexId, true);
+          if (catPtr && catPtr.h) {
+            const decoded = await readChunkedJsonMany([catPtr.h]);
+            if (decoded[0]) {
+              return {
+                customProducts: Array.isArray(decoded[0].customProducts)
+                  ? decoded[0].customProducts
+                  : [],
+                productOverrides: decoded[0].productOverrides || {},
+                catalogSettings: normalizeCatalogSettings(decoded[0].catalogSettings),
+                updatedAt: Number(catPtr.t || decoded[0].updatedAt || 0),
+              };
+            }
+          }
+        } catch {
+          // ignore relay failure
+        }
+        return null;
+      })(),
+    ]);
+
     if (vault && vault.publicCatalog) {
       bestCatalog = {
         customProducts: Array.isArray(vault.publicCatalog.customProducts)
           ? vault.publicCatalog.customProducts
           : [],
         productOverrides: vault.publicCatalog.productOverrides || {},
+        catalogSettings: normalizeCatalogSettings(vault.publicCatalog.catalogSettings),
         updatedAt: Number(vault.publicCatalog.updatedAt || 0),
       };
     }
 
-    try {
-      const catPtr = await getRelayObj(CLOUD_CONFIG.catalogIndexId, true);
-      if (catPtr && catPtr.h && Number(catPtr.t || 0) >= bestCatalog.updatedAt) {
-        const decoded = await readChunkedJsonMany([catPtr.h]);
-        if (decoded[0]) {
-          bestCatalog = {
-            customProducts: Array.isArray(decoded[0].customProducts)
-              ? decoded[0].customProducts
-              : [],
-            productOverrides: decoded[0].productOverrides || {},
-            updatedAt: Number(catPtr.t || 0),
-          };
-        }
+    if (relayCat && relayCat.updatedAt >= bestCatalog.updatedAt) {
+      bestCatalog = relayCat;
+    }
+
+    for (const upd of ntfyUpdates) {
+      const updTs = Number(upd.updatedAt || upd.ts || 0);
+      if (upd.type === "catalog_snapshot" && upd.catalog && updTs >= bestCatalog.updatedAt) {
+        bestCatalog = {
+          customProducts: Array.isArray(upd.catalog.customProducts)
+            ? upd.catalog.customProducts
+            : [],
+          productOverrides: upd.catalog.productOverrides || {},
+          catalogSettings: normalizeCatalogSettings(upd.catalog.catalogSettings),
+          updatedAt: updTs,
+        };
+      } else if (upd.type === "catalog_overrides" && updTs > bestCatalog.updatedAt) {
+        const mergedOverrides = upd.productOverrides || {};
+        bestCatalog = {
+          customProducts: (bestCatalog.customProducts || []).map((cp) => {
+            const ov = mergedOverrides[cp.id];
+            return ov ? { ...cp, ...ov } : cp;
+          }),
+          productOverrides: mergedOverrides,
+          catalogSettings: normalizeCatalogSettings(
+            upd.catalogSettings || bestCatalog.catalogSettings
+          ),
+          updatedAt: updTs,
+        };
       }
-    } catch {
-      // use GitHub CDN vault fallback
+    }
+
+    if (latestMemoryCatalog && Number(latestMemoryCatalog.updatedAt || 0) >= bestCatalog.updatedAt) {
+      bestCatalog = latestMemoryCatalog;
+    } else {
+      latestMemoryCatalog = bestCatalog;
     }
 
     try {
@@ -528,6 +688,95 @@
       // ignore
     }
     return bestCatalog;
+  }
+
+  function applyProductPatchToCatalog(cat, productId, rawPatch) {
+    const patch = { ...(rawPatch || {}) };
+    const cur = { ...(cat.productOverrides[productId] || {}) };
+    const existingCustom = (cat.customProducts || []).find((cp) => cp.id === productId);
+    const existingQty = normalizeStockQty(
+      cur.stockQty !== undefined ? cur.stockQty : existingCustom ? existingCustom.stockQty : null
+    );
+
+    if (Object.prototype.hasOwnProperty.call(patch, "stockQty")) {
+      const normQty = normalizeStockQty(patch.stockQty);
+      cur.stockQty = normQty;
+      if (normQty === 0) {
+        cur.inStock = false;
+      } else if (normQty !== null && normQty > 0 && patch.inStock === undefined) {
+        cur.inStock = true;
+      }
+      delete patch.stockQty;
+    }
+
+    Object.keys(patch).forEach((k) => {
+      if (patch[k] !== undefined) cur[k] = patch[k];
+    });
+
+    if (patch.inStock === false && !Object.prototype.hasOwnProperty.call(rawPatch || {}, "stockQty")) {
+      if (existingQty !== null) {
+        cur.stockQty = 0;
+      }
+    } else if (
+      patch.inStock === true &&
+      !Object.prototype.hasOwnProperty.call(rawPatch || {}, "stockQty")
+    ) {
+      if (existingQty === 0) {
+        cur.stockQty = 1;
+      }
+    }
+
+    cat.productOverrides[productId] = cur;
+    cat.customProducts = (cat.customProducts || []).map((cp) => {
+      if (cp.id !== productId) return cp;
+      const merged = { ...cp, ...cur };
+      return merged;
+    });
+  }
+
+  async function adjustCatalogStockForItems(items, direction = -1) {
+    if (!Array.isArray(items) || items.length === 0) {
+      return { adjusted: {}, changed: false };
+    }
+    const qtyByProd = {};
+    for (const item of items) {
+      const pid = String(item.productId || "").trim();
+      const q = Math.max(0, Math.floor(Number(item.qty || 0)));
+      if (!pid || q <= 0) continue;
+      qtyByProd[pid] = (qtyByProd[pid] || 0) + q;
+    }
+    const pids = Object.keys(qtyByProd);
+    if (pids.length === 0) return { adjusted: {}, changed: false };
+
+    const adjusted = {};
+    let changed = false;
+
+    const updated = await savePublicCatalogUpdate((cat) => {
+      for (const pid of pids) {
+        const curOv = cat.productOverrides[pid] || {};
+        const customItem = (cat.customProducts || []).find((cp) => cp.id === pid);
+        const rawStock =
+          curOv.stockQty !== undefined
+            ? curOv.stockQty
+            : customItem && customItem.stockQty !== undefined
+            ? customItem.stockQty
+            : null;
+        const currentQty = normalizeStockQty(rawStock);
+        if (currentQty === null) continue;
+
+        const delta = qtyByProd[pid] * (direction < 0 ? -1 : 1);
+        const nextQty = Math.max(0, Math.min(99999, currentQty + delta));
+        applyProductPatchToCatalog(cat, pid, {
+          stockQty: nextQty,
+          inStock: nextQty > 0,
+        });
+        adjusted[pid] = qtyByProd[pid];
+        changed = true;
+      }
+      return cat;
+    }, { skipWriteIfUnchanged: true, checkChanged: () => changed });
+
+    return { adjusted, changed, catalog: updated };
   }
 
   function detectCourier(officeText) {
@@ -560,6 +809,19 @@
     const orderNumber =
       payload.orderNumber || `#NUR-${Math.floor(100000 + Math.random() * 900000)}`;
 
+    // Deduct tracked warehouse quantities automatically for real/manual orders (skip demo orders)
+    let stockDeductedMap = {};
+    if (source !== "admin_demo") {
+      try {
+        const stockRes = await adjustCatalogStockForItems(items, -1);
+        if (stockRes && stockRes.changed) {
+          stockDeductedMap = stockRes.adjusted;
+        }
+      } catch {
+        // Never block order placement if stock write transiently fails
+      }
+    }
+
     const orderObj = {
       id: `ord_${Date.now()}_${randomHex(3)}`,
       orderNumber,
@@ -587,6 +849,7 @@
       totalQty,
       subtotalEur,
       subtotalBgn: Number((subtotalEur * BGN_PER_EUR).toFixed(2)),
+      stockDeductedMap,
       source,
     };
 
@@ -941,6 +1204,7 @@
       stats: computeStats(orders),
       customProducts: catalog.customProducts || [],
       productOverrides: catalog.productOverrides || {},
+      catalogSettings: normalizeCatalogSettings(catalog.catalogSettings),
       settings: {
         isDefaultPassword: isUsingDefaultPassword,
         pushAlertTopic: CLOUD_CONFIG.pushAlertTopic,
@@ -951,6 +1215,18 @@
         lastSyncError: relayError,
       },
     };
+  }
+
+  function buildItemsFromDeductedMap(existingOrder) {
+    if (!existingOrder || existingOrder.source === "admin_demo") return [];
+    const map = existingOrder.stockDeductedMap;
+    if (!map || typeof map !== "object") return [];
+    return Object.entries(map)
+      .map(([productId, qty]) => ({
+        productId,
+        qty: Math.max(0, Math.floor(Number(qty || 0))),
+      }))
+      .filter((x) => x.productId && x.qty > 0);
   }
 
   async function adminUpdateOrder(orderId, patch, existingOrder) {
@@ -1001,10 +1277,43 @@
     });
 
     broadcastLiveSse(envelope);
-    return { ok: true };
+
+    // Sync warehouse stock automatically when order transitions to/from 'cancelled'
+    let stockDeltaDirection = 0;
+    let stockAdjusted = {};
+    if (existingOrder && patch && patch.status !== undefined) {
+      const prevSt = existingOrder.status || "new";
+      const nextSt = patch.status;
+      const deductedItems = buildItemsFromDeductedMap(existingOrder);
+      if (deductedItems.length > 0) {
+        if (prevSt !== "cancelled" && nextSt === "cancelled") {
+          try {
+            const res = await adjustCatalogStockForItems(deductedItems, 1);
+            if (res.changed) {
+              stockDeltaDirection = 1;
+              stockAdjusted = res.adjusted;
+            }
+          } catch {
+            // non-blocking
+          }
+        } else if (prevSt === "cancelled" && nextSt !== "cancelled") {
+          try {
+            const res = await adjustCatalogStockForItems(deductedItems, -1);
+            if (res.changed) {
+              stockDeltaDirection = -1;
+              stockAdjusted = res.adjusted;
+            }
+          } catch {
+            // non-blocking
+          }
+        }
+      }
+    }
+
+    return { ok: true, stockDeltaDirection, stockAdjusted };
   }
 
-  async function adminDeleteOrder(orderId) {
+  async function adminDeleteOrder(orderId, existingOrder = null) {
     if (!unlockedPrivateKey) throw new Error("Сесията е изтекла.");
     const envelope = await encryptEventEnvelope({
       type: "order_delete",
@@ -1019,23 +1328,62 @@
     });
 
     broadcastLiveSse(envelope);
-    return { ok: true };
+
+    let stockDeltaDirection = 0;
+    let stockAdjusted = {};
+    if (existingOrder && (existingOrder.status || "new") !== "cancelled") {
+      const deductedItems = buildItemsFromDeductedMap(existingOrder);
+      if (deductedItems.length > 0) {
+        try {
+          const res = await adjustCatalogStockForItems(deductedItems, 1);
+          if (res.changed) {
+            stockDeltaDirection = 1;
+            stockAdjusted = res.adjusted;
+          }
+        } catch {
+          // non-blocking
+        }
+      }
+    }
+
+    return { ok: true, stockDeltaDirection, stockAdjusted };
   }
 
-  async function savePublicCatalogUpdate(updaterFn) {
+  async function savePublicCatalogUpdate(updaterFn, opts = {}) {
     const current = await getPublicCatalog(true);
-    const next = updaterFn({
-      customProducts: [...(current.customProducts || [])],
-      productOverrides: { ...(current.productOverrides || {}) },
-    });
-    next.updatedAt = Date.now();
+    const working = {
+      customProducts: (current.customProducts || []).map((p) => ({ ...p })),
+      productOverrides: JSON.parse(JSON.stringify(current.productOverrides || {})),
+      catalogSettings: normalizeCatalogSettings(current.catalogSettings),
+    };
+    const next = updaterFn(working);
+    if (opts.skipWriteIfUnchanged && typeof opts.checkChanged === "function" && !opts.checkChanged()) {
+      return current;
+    }
 
-    const headId = await storeChunkedJson(next, "nb_cat");
-    await putRelayObj(CLOUD_CONFIG.catalogIndexId, "nur_cat_idx_v2", {
-      h: headId,
-      t: next.updatedAt,
-    });
+    next.catalogSettings = normalizeCatalogSettings(next.catalogSettings);
+    next.updatedAt = Math.max(Date.now(), Number(current.updatedAt || 0) + 1);
 
+    let relayOk = false;
+    let relayErr = null;
+    try {
+      const headId = await storeChunkedJson(next, "nb_cat");
+      await putRelayObj(CLOUD_CONFIG.catalogIndexId, "nur_cat_idx_v2", {
+        h: headId,
+        t: next.updatedAt,
+      });
+      relayOk = true;
+    } catch (err) {
+      relayErr = err;
+    }
+
+    const ntfyOk = await publishNtfyCatalogUpdate(next);
+
+    if (!relayOk && !ntfyOk) {
+      throw relayErr || new Error("Грешка при запис на каталога в облака.");
+    }
+
+    latestMemoryCatalog = next;
     try {
       sessionStorage.setItem(
         CATALOG_CACHE_KEY,
@@ -1051,6 +1399,9 @@
     if (!unlockedPrivateKey) throw new Error("Сесията е изтекла.");
     const prodId = payload.id || `custom-${Date.now()}`;
     const isPerfume = payload.type === "perfume";
+    const normStock = normalizeStockQty(payload.stockQty);
+    const effectiveInStock =
+      normStock !== null ? normStock > 0 : payload.inStock !== false;
     const newItem = {
       id: prodId,
       type: payload.type,
@@ -1065,7 +1416,8 @@
       description: `${String(payload.name || "").trim()} — ${String(
         payload.shortNotes || ""
       ).trim()}. Изпраща се с Еконт или Спиди с опция Преглед (доставката е за сметка на купувача).`,
-      inStock: payload.inStock !== false,
+      inStock: effectiveInStock,
+      stockQty: normStock,
       specs: {
         format: isPerfume
           ? "6 ml стъклено рол-он шишенце със сребриста капачка"
@@ -1081,28 +1433,81 @@
       const idx = cat.customProducts.findIndex((p) => p.id === prodId);
       if (idx !== -1) cat.customProducts[idx] = newItem;
       else cat.customProducts.unshift(newItem);
+      if (normStock !== null) {
+        cat.productOverrides[prodId] = {
+          ...(cat.productOverrides[prodId] || {}),
+          stockQty: normStock,
+          inStock: effectiveInStock,
+        };
+      }
       return cat;
     });
-    return { ok: true, product: newItem, customProducts: updated.customProducts };
+    return {
+      ok: true,
+      product: newItem,
+      customProducts: updated.customProducts,
+      productOverrides: updated.productOverrides,
+      catalogSettings: updated.catalogSettings,
+    };
   }
 
   async function adminOverrideProduct(productId, patch) {
     if (!unlockedPrivateKey) throw new Error("Сесията е изтекла.");
     const updated = await savePublicCatalogUpdate((cat) => {
-      const cur = cat.productOverrides[productId] || {};
-      Object.keys(patch).forEach((k) => {
-        if (patch[k] !== undefined) cur[k] = patch[k];
-      });
-      cat.productOverrides[productId] = cur;
-      cat.customProducts = cat.customProducts.map((cp) =>
-        cp.id === productId ? { ...cp, ...patch } : cp
-      );
+      applyProductPatchToCatalog(cat, productId, patch);
       return cat;
     });
     return {
       ok: true,
       customProducts: updated.customProducts,
       productOverrides: updated.productOverrides,
+      catalogSettings: updated.catalogSettings,
+    };
+  }
+
+  async function adminBatchUpdateStock(stockMap, catalogSettingsPatch = null) {
+    if (!unlockedPrivateKey) throw new Error("Сесията е изтекла.");
+    const entries = Object.entries(stockMap || {});
+    const updated = await savePublicCatalogUpdate((cat) => {
+      for (const [productId, rawVal] of entries) {
+        if (rawVal && typeof rawVal === "object") {
+          applyProductPatchToCatalog(cat, productId, rawVal);
+        } else {
+          const normQty = normalizeStockQty(rawVal);
+          const patch = { stockQty: normQty };
+          if (normQty === 0) patch.inStock = false;
+          else if (normQty !== null && normQty > 0) patch.inStock = true;
+          applyProductPatchToCatalog(cat, productId, patch);
+        }
+      }
+      if (catalogSettingsPatch && typeof catalogSettingsPatch === "object") {
+        cat.catalogSettings = normalizeCatalogSettings({
+          ...(cat.catalogSettings || {}),
+          ...catalogSettingsPatch,
+        });
+      }
+      return cat;
+    });
+    return {
+      ok: true,
+      customProducts: updated.customProducts,
+      productOverrides: updated.productOverrides,
+      catalogSettings: updated.catalogSettings,
+    };
+  }
+
+  async function adminUpdateCatalogSettings(settingsPatch) {
+    if (!unlockedPrivateKey) throw new Error("Сесията е изтекла.");
+    const updated = await savePublicCatalogUpdate((cat) => {
+      cat.catalogSettings = normalizeCatalogSettings({
+        ...(cat.catalogSettings || {}),
+        ...(settingsPatch || {}),
+      });
+      return cat;
+    });
+    return {
+      ok: true,
+      catalogSettings: updated.catalogSettings,
     };
   }
 
@@ -1123,6 +1528,7 @@
       ok: true,
       customProducts: updated.customProducts,
       productOverrides: updated.productOverrides,
+      catalogSettings: updated.catalogSettings,
     };
   }
 
@@ -2485,6 +2891,8 @@
 
   global.NurCloud = {
     config: CLOUD_CONFIG,
+    normalizeStockQty,
+    normalizeCatalogSettings,
     getPublicCatalog,
     createCustomerOrder,
     checkOrderStatuses,
@@ -2505,6 +2913,8 @@
     adminDeleteOrder,
     adminSaveProduct,
     adminOverrideProduct,
+    adminBatchUpdateStock,
+    adminUpdateCatalogSettings,
     adminDeleteProduct,
     adminChangePassword,
     adminSubscribeLive,

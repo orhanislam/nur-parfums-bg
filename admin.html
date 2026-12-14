@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body>
   <!-- 1. Login Gate -->
@@ -23,7 +23,7 @@
           Вход в Админ Панела
         </h1>
         <p style="font-size:13.5px;color:var(--ink-secondary);margin:0;">
-          Въведете Вашата админ парола, за да прегледате поръчките, посетителите и гледанията на магазина.
+          Въведете Вашата админ парола, за да прегледате поръчките, склада и посетителите на магазина.
         </p>
       </div>
 
@@ -90,7 +90,8 @@
             <span class="count-badge vis-nav-badge" id="nav-today-views-badge" style="display:none;">0</span>
           </button>
           <button type="button" class="admin-nav-btn" data-admin-tab="catalog" id="nav-tab-catalog">
-            <span>Артикули &amp; Наличност</span>
+            <span>Склад &amp; Артикули</span>
+            <span class="count-badge inv-nav-badge" id="nav-warehouse-badge" style="display:none;">0</span>
           </button>
           <button type="button" class="admin-nav-btn" data-admin-tab="settings" id="nav-tab-settings">
             <span>Парола &amp; Известия</span>
@@ -313,18 +314,105 @@
           <div id="admin-visitors-list" class="visitors-ledger" aria-live="polite"></div>
         </section>
 
-        <!-- ==================== TAB 3: CATALOG ==================== -->
+        <!-- ==================== TAB 3: WAREHOUSE & CATALOG ==================== -->
         <section id="tab-panel-catalog" style="display:none;">
           <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px;">
             <div>
-              <span class="eyebrow-label" style="margin-bottom:4px;">Продукти в Магазина</span>
+              <span class="eyebrow-label" style="margin-bottom:4px;">Складови Наличности &amp; Каталог</span>
               <h2 style="font-family:var(--font-serif);font-size:clamp(1.9rem,3vw,2.5rem);font-weight:600;margin:0;line-height:1.1;">
-                Артикули &amp; Наличност
+                Склад &amp; Артикули
               </h2>
             </div>
-            <button type="button" class="btn-primary" id="admin-add-product-btn" style="min-height:42px;padding:0 18px;">
-              + Добави нов парфюм / килим
-            </button>
+            <div class="admin-action-cluster">
+              <button type="button" class="icon-btn" id="refresh-catalog-btn" title="Обнови наличностите от облака">
+                ↻ Обнови
+              </button>
+              <button type="button" class="icon-btn" id="export-stock-csv-btn" title="Изтегли таблица със складовите наличности за Excel">
+                ↓ Експорт Склад CSV
+              </button>
+              <button type="button" class="btn-primary" id="admin-add-product-btn" style="min-height:42px;padding:0 18px;">
+                + Добави нов парфюм / килим
+              </button>
+            </div>
+          </div>
+
+          <!-- Warehouse Inventory KPI Strip -->
+          <div class="admin-kpi-strip">
+            <div class="admin-kpi-box kpi-highlight-box">
+              <div class="admin-kpi-label">Общо Бройки в Склада</div>
+              <div class="admin-kpi-value" id="inv-kpi-total-units">0 бр.</div>
+              <div class="admin-kpi-sub" id="inv-kpi-breakdown">Парфюми: 0 бр. • Килими: 0 бр.</div>
+            </div>
+            <div class="admin-kpi-box">
+              <div class="admin-kpi-label">Стойност на Склада</div>
+              <div class="admin-kpi-value" id="inv-kpi-value-eur">0.00 €</div>
+              <div class="admin-kpi-sub" id="inv-kpi-value-bgn">0.00 лв. (по продажни цени)</div>
+            </div>
+            <div class="admin-kpi-box">
+              <div class="admin-kpi-label">Налични Артикули</div>
+              <div class="admin-kpi-value" id="inv-kpi-instock-count">0</div>
+              <div class="admin-kpi-sub" id="inv-kpi-low-sub">На привършване (1–3 бр.): 0</div>
+            </div>
+            <div class="admin-kpi-box">
+              <div class="admin-kpi-label">Изчерпани (0 бр.)</div>
+              <div class="admin-kpi-value" id="inv-kpi-out-count">0</div>
+              <div class="admin-kpi-sub" id="inv-kpi-untracked-sub">Без въведен брой: 0</div>
+            </div>
+          </div>
+
+          <!-- Unsaved Warehouse Changes Banner -->
+          <div id="warehouse-dirty-bar" class="warehouse-dirty-bar" style="display:none;" role="status" aria-live="polite">
+            <div class="warehouse-dirty-text">
+              <strong id="warehouse-dirty-msg">Имате незапазени промени в склада</strong>
+              <span>Натиснете „Запази всички“, за да обновите склада и магазина наведнъж.</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn-secondary" id="discard-stock-edits-btn" style="min-height:38px;padding:0 14px;">
+                Откажи
+              </button>
+              <button type="button" class="btn-primary" id="save-all-stock-btn" style="min-height:38px;padding:0 16px;">
+                💾 Запази всички наличности
+              </button>
+            </div>
+          </div>
+
+          <!-- Filter, Search & Storefront Stock Display Controls -->
+          <div class="admin-controls-bar" style="margin-bottom:14px;">
+            <div class="admin-filter-pills" id="catalog-stock-filters">
+              <button type="button" class="filter-pill-btn is-active" data-stock-filter="all">Всички</button>
+              <button type="button" class="filter-pill-btn" data-stock-filter="in_stock">В наличност</button>
+              <button type="button" class="filter-pill-btn" data-stock-filter="low">На привършване</button>
+              <button type="button" class="filter-pill-btn" data-stock-filter="out">Изчерпани (0)</button>
+              <button type="button" class="filter-pill-btn" data-stock-filter="perfume">Парфюми</button>
+              <button type="button" class="filter-pill-btn" data-stock-filter="rug">Килими</button>
+            </div>
+
+            <div class="search-input-wrap" style="min-width:240px;flex:1;max-width:340px;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <label for="admin-catalog-search" class="sr-only">Търси артикул в склада</label>
+              <input
+                type="search"
+                id="admin-catalog-search"
+                class="search-input"
+                placeholder="Търси парфюм или килим..."
+              />
+            </div>
+          </div>
+
+          <div class="warehouse-display-bar">
+            <div class="warehouse-display-info">
+              <strong>Автоматичен склад:</strong> При всяка нова поръчка наличността намалява сама, а при отказана или изтрита поръчка бройките се връщат.
+            </div>
+            <div class="warehouse-display-control">
+              <label for="stock-display-mode-select" style="font-size:12px;font-weight:700;color:var(--ink-secondary);white-space:nowrap;">
+                Показване в магазина:
+              </label>
+              <select id="stock-display-mode-select" class="status-select-inline">
+                <option value="exact">Точният брой (напр. В наличност: 12 бр.)</option>
+                <option value="low_only">Само при последни бройки (≤ 3 бр.)</option>
+                <option value="status_only">Скрий бройките (само Наличен / Изчерпан)</option>
+              </select>
+            </div>
           </div>
 
           <div id="admin-catalog-list" class="admin-catalog-table"></div>
@@ -408,7 +496,7 @@
   <!-- Printable Order Slip Area -->
   <div id="printable-slip-area"></div>
 
-  <script src="cloud-sync.js?v=12"></script>
-  <script src="admin.js?v=10"></script>
+  <script src="cloud-sync.js?v=13"></script>
+  <script src="admin.js?v=11"></script>
 </body>
 </html>

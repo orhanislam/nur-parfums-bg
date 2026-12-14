@@ -27,6 +27,7 @@ jobs:
           CATALOG_IDX_ID = "ff808181a2289a8e01a270735fda2805"
           ORDERS_SSE_TOPIC = "nur_butik_live_8e04cba273a824f9f06461f7db66"
           VISITORS_TOPIC = "nur_butik_vis_e2ee_9c41f7a2d805b3e6c194"
+          CATALOG_TOPIC = "nur_butik_cat_pub_4f8a2d1c9e73b605a128"
           BASE_URL = "https://api.restful-api.dev/objects"
           PUBLIC_KEY_B64 = "BCgv84t1rVsOWNeiJrWtaxsby8ZK7zWo9xu3yxGVWeuVA4PTnZcW20Exgg2U9bH275VYB4ZwmdP/3IVX/Rw4Q70="
           MAX_HOT_VISITS = 15000
@@ -93,6 +94,31 @@ jobs:
                       pass
               return envelopes
 
+          def poll_ntfy_catalog(topic):
+              updates = []
+              req = urllib.request.Request(
+                  f"https://ntfy.sh/{topic}/json?poll=1&since=12h",
+                  headers={"User-Agent": "nur-vault-compactor"},
+              )
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  raw = r.read().decode("utf-8", errors="replace")
+              for line in raw.splitlines():
+                  line = line.strip()
+                  if not line:
+                      continue
+                  try:
+                      outer = json.loads(line)
+                      if isinstance(outer, dict) and outer.get("event") and outer.get("event") != "message":
+                          continue
+                      msg_str = outer.get("message") if isinstance(outer, dict) and isinstance(outer.get("message"), str) else line
+                      payload = json.loads(msg_str)
+                      if isinstance(payload, dict) and payload.get("type") in ("catalog_snapshot", "catalog_overrides"):
+                          updates.append(payload)
+                  except Exception:
+                      pass
+              updates.sort(key=lambda x: int(x.get("updatedAt") or x.get("ts") or 0))
+              return updates
+
           existing_order_ids = {e.get("id") for e in vault.get("archivedEvents", []) if isinstance(e, dict)}
 
           # 1A. Poll live ntfy orders stream first (rate-limit immune)
@@ -153,6 +179,7 @@ jobs:
           except Exception as exc:
               print("Events index sync skipped:", exc)
 
+          # 1C. Compact Public Catalog & Warehouse Stock (Relay + live ntfy stream)
           try:
               cat_ptr = get_obj_data(CATALOG_IDX_ID) or {}
               cur_cat = vault.get("publicCatalog") or {}
@@ -162,11 +189,42 @@ jobs:
                       vault["publicCatalog"] = {
                           "customProducts": cat_payload.get("customProducts", []),
                           "productOverrides": cat_payload.get("productOverrides", {}),
+                          "catalogSettings": cat_payload.get("catalogSettings", {}),
                           "updatedAt": int(cat_ptr["t"]),
                       }
                       orders_changed = True
           except Exception as exc:
               print("Catalog index sync skipped:", exc)
+
+          try:
+              for upd in poll_ntfy_catalog(CATALOG_TOPIC):
+                  cur_cat = vault.get("publicCatalog") or {}
+                  cur_ts = int(cur_cat.get("updatedAt", 0))
+                  upd_ts = int(upd.get("updatedAt") or upd.get("ts") or 0)
+                  if upd.get("type") == "catalog_snapshot" and isinstance(upd.get("catalog"), dict) and upd_ts > cur_ts:
+                      snap = upd["catalog"]
+                      vault["publicCatalog"] = {
+                          "customProducts": snap.get("customProducts", []),
+                          "productOverrides": snap.get("productOverrides", {}),
+                          "catalogSettings": snap.get("catalogSettings", {}),
+                          "updatedAt": upd_ts,
+                      }
+                      orders_changed = True
+                  elif upd.get("type") == "catalog_overrides" and upd_ts > cur_ts:
+                      merged_ov = upd.get("productOverrides") or {}
+                      custom_list = list(cur_cat.get("customProducts") or [])
+                      for cp in custom_list:
+                          if isinstance(cp, dict) and cp.get("id") in merged_ov:
+                              cp.update(merged_ov[cp["id"]])
+                      vault["publicCatalog"] = {
+                          "customProducts": custom_list,
+                          "productOverrides": merged_ov,
+                          "catalogSettings": upd.get("catalogSettings") or cur_cat.get("catalogSettings") or {},
+                          "updatedAt": upd_ts,
+                      }
+                      orders_changed = True
+          except Exception as exc:
+              print("Catalog ntfy poll skipped:", exc)
 
           if orders_changed:
               vault["archivedEvents"] = sorted(

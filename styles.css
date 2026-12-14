@@ -3113,5 +3113,280 @@ a {
   flex-wrap: wrap;
 }
 
+/* ==========================================================================
+   Warehouse Stock Management & Storefront Availability Indicators
+   ========================================================================== */
 
+.inv-nav-badge {
+  background-color: hsla(145, 42%, 38%, 0.28);
+  color: hsl(142, 62%, 78%);
+}
 
+.admin-nav-btn.is-active .inv-nav-badge {
+  background-color: var(--bg-obsidian);
+  color: var(--ink-on-dark);
+}
+
+.status-pill.st-low {
+  background-color: hsla(32, 85%, 48%, 0.16);
+  color: hsl(26, 82%, 30%);
+}
+
+.product-tag.low-stock-tag {
+  background-color: hsla(32, 85%, 44%, 0.94);
+  color: #fff;
+  border-color: transparent;
+}
+
+.product-stock-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.product-stock-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: currentColor;
+  flex-shrink: 0;
+}
+
+.product-stock-line.is-in {
+  color: var(--olive-success);
+}
+
+.product-stock-line.is-low {
+  color: hsl(26, 82%, 34%);
+}
+
+.product-stock-line.is-out {
+  color: var(--crimson-error);
+}
+
+.qty-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.warehouse-dirty-bar {
+  position: sticky;
+  top: calc(var(--admin-topbar-h, 72px) + 8px);
+  z-index: 30;
+  margin-bottom: 16px;
+  padding: 13px 18px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #fffaf0 0%, #f6ebd4 100%);
+  border: 1px solid hsla(38, 52%, 44%, 0.55);
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.warehouse-dirty-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.warehouse-dirty-text strong {
+  font-size: 14px;
+  color: var(--ink-primary);
+}
+
+.warehouse-display-bar {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-paper);
+  border: 1px solid var(--line-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+}
+
+.warehouse-display-info {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+  flex: 1 1 280px;
+}
+
+.warehouse-display-control {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.admin-product-row {
+  grid-template-columns: 56px 1fr auto auto;
+  transition: border-color 0.2s var(--ease-out), background-color 0.2s var(--ease-out);
+}
+
+.admin-product-row.is-stock-dirty {
+  border-color: hsla(38, 62%, 44%, 0.65);
+  background-color: #fffdf7;
+}
+
+.warehouse-qty-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 0 6px;
+}
+
+.warehouse-qty-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.warehouse-qty-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.warehouse-qty-control {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  background-color: #fff;
+  overflow: hidden;
+  transition: border-color 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out);
+}
+
+.warehouse-qty-control.is-dirty {
+  border-color: var(--brass-dark);
+  box-shadow: 0 0 0 2px hsla(38, 52%, 44%, 0.18);
+}
+
+.warehouse-qty-control.is-low:not(.is-dirty) {
+  border-color: hsla(32, 78%, 42%, 0.55);
+}
+
+.warehouse-qty-control.is-zero:not(.is-dirty) {
+  border-color: hsla(4, 58%, 42%, 0.45);
+}
+
+.warehouse-step-btn {
+  width: 34px;
+  height: 36px;
+  border: none;
+  background-color: var(--bg-alabaster);
+  color: var(--ink-primary);
+  font-size: 17px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  transition: background-color 0.15s var(--ease-out);
+}
+
+.warehouse-step-btn:hover {
+  background-color: var(--bg-sandstone);
+}
+
+.warehouse-step-btn:active {
+  background-color: var(--line-strong);
+}
+
+.warehouse-qty-input {
+  width: 64px;
+  height: 36px;
+  border: none;
+  border-left: 1px solid var(--line-subtle);
+  border-right: 1px solid var(--line-subtle);
+  background-color: #fff;
+  text-align: center;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+
+.warehouse-qty-input::-webkit-outer-spin-button,
+.warehouse-qty-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.warehouse-qty-input:focus {
+  outline: none;
+  background-color: #fffcf4;
+}
+
+.warehouse-row-save-btn {
+  height: 36px;
+  padding: 0 11px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--bg-obsidian);
+  background-color: var(--bg-obsidian);
+  color: var(--ink-on-dark);
+  font-size: 12px;
+  font-weight: 700;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transition: opacity 0.15s var(--ease-out);
+}
+
+.warehouse-row-save-btn:hover {
+  opacity: 0.9;
+}
+
+@media (max-width: 960px) {
+  .admin-product-row {
+    grid-template-columns: 56px 1fr;
+  }
+  .warehouse-qty-cell {
+    grid-column: 1 / -1;
+    padding: 8px 0 2px;
+    border-top: 1px dashed var(--line-subtle);
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .admin-product-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .warehouse-qty-input {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 560px) {
+  .warehouse-dirty-bar {
+    padding: 12px 14px;
+  }
+  .warehouse-display-bar {
+    padding: 12px 14px;
+  }
+  .warehouse-display-control {
+    width: 100%;
+  }
+  .warehouse-display-control .status-select-inline {
+    width: 100%;
+  }
+}
