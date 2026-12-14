@@ -48,6 +48,14 @@
   const ADMIN_SESSION_STORAGE = "nur_butik_e2ee_admin_session_v3";
   const CATALOG_CACHE_KEY = "nur_butik_pub_cat_cache_v4";
   const OWNER_IGNORE_DEVICE_KEY = "nur_butik_owner_ignore_device_v1";
+  const OWNER_DEVICE_ID_KEY = "nur_butik_owner_vid_v1";
+  const OWNER_CITY_OVERRIDE_KEY = "nur_butik_owner_city_v1";
+  const DEFAULT_OWNER_HOME_CITY = {
+    ci: "Варна",
+    rg: "Варна",
+    cc: "BG",
+    cn: "България",
+  };
   const DEFAULT_CATALOG_SETTINGS = {
     stockDisplayMode: "exact", // 'exact' | 'low_only' | 'status_only'
     lowStockThreshold: 3,
@@ -980,6 +988,7 @@
       unlockedPkcs8B64 = saved.pkcs8B64;
       unlockedKeyVersionMs = Number(activeWrap.t || saved.keyVersionMs || 0);
       isUsingDefaultPassword = Boolean(activeWrap.d);
+      ensureOwnerLocalIdentity();
       return true;
     } catch {
       adminLogout();
@@ -1035,6 +1044,7 @@
       sessionStorage.setItem(ADMIN_SESSION_STORAGE, sessionPayload);
       localStorage.removeItem(ADMIN_SESSION_STORAGE);
     }
+    ensureOwnerLocalIdentity();
 
     return {
       ok: true,
@@ -1713,7 +1723,142 @@
     svishtov: "Свищов",
     dupitsa: "Дупница",
     dupnitsa: "Дупница",
+    rousse: "Русе",
+    aksakovo: "Аксаково",
+    devnya: "Девня",
+    beloslav: "Белослав",
+    "golden sands": "Варна",
+    "zlatni pyasatsi": "Варна",
+    "st. konstantin and elena": "Варна",
+    balchik: "Балчик",
+    kavarna: "Каварна",
+    nesebar: "Несебър",
+    pomorie: "Поморие",
+    sozopol: "Созопол",
+    primorsko: "Приморско",
+    karnobat: "Карнобат",
+    elhovo: "Елхово",
+    chirpan: "Чирпан",
+    radnevo: "Раднево",
+    panagyurishte: "Панагюрище",
+    bansko: "Банско",
+    razlog: "Разлог",
   };
+
+  const BG_CITY_COORDS = [
+    ["Варна", 43.2141, 27.9147],
+    ["София", 42.6977, 23.3219],
+    ["Пловдив", 42.1354, 24.7453],
+    ["Бургас", 42.5048, 27.4626],
+    ["Русе", 43.8356, 25.9657],
+    ["Стара Загора", 42.4258, 25.6345],
+    ["Плевен", 43.417, 24.6067],
+    ["Сливен", 42.6817, 26.3222],
+    ["Добрич", 43.5726, 27.8273],
+    ["Шумен", 43.2712, 26.9361],
+    ["Перник", 42.6052, 23.0378],
+    ["Хасково", 41.9344, 25.5556],
+    ["Ямбол", 42.4842, 26.5035],
+    ["Пазарджик", 42.1928, 24.3336],
+    ["Благоевград", 42.0209, 23.0943],
+    ["Велико Търново", 43.0757, 25.6172],
+    ["Враца", 43.21, 23.5528],
+    ["Габрово", 42.8742, 25.3189],
+    ["Асеновград", 42.0125, 24.8778],
+    ["Видин", 43.9962, 22.8679],
+    ["Казанлък", 42.6194, 25.393],
+    ["Кюстендил", 42.2869, 22.6939],
+    ["Кърджали", 41.6338, 25.3777],
+    ["Монтана", 43.4085, 23.2257],
+    ["Димитровград", 42.05, 25.6],
+    ["Търговище", 43.2512, 26.5722],
+    ["Ловеч", 43.137, 24.7142],
+    ["Силистра", 44.1147, 27.2672],
+    ["Разград", 43.5333, 26.5167],
+    ["Смолян", 41.5774, 24.7011],
+    ["Гоце Делчев", 41.5766, 23.7289],
+    ["Горна Оряховица", 43.1278, 25.7019],
+    ["Петрич", 41.3981, 23.207],
+    ["Сандански", 41.5667, 23.2833],
+    ["Самоков", 42.337, 23.5528],
+    ["Севлиево", 43.0258, 25.1039],
+    ["Карлово", 42.6439, 24.8058],
+    ["Велинград", 42.0275, 23.9915],
+    ["Троян", 42.8943, 24.7159],
+    ["Айтос", 42.7, 27.25],
+    ["Ботевград", 42.9083, 23.7917],
+    ["Провадия", 43.1794, 27.4433],
+    ["Нови пазар", 43.35, 27.2],
+    ["Балчик", 43.4078, 28.1622],
+    ["Каварна", 43.4333, 28.3333],
+    ["Дупница", 42.2667, 23.1167],
+    ["Свищов", 43.6188, 25.3503],
+    ["Свиленград", 41.7667, 26.2],
+    ["Харманли", 41.9333, 25.9],
+    ["Момчилград", 41.5275, 25.4114],
+  ];
+
+  function nearestBgCityFromCoords(lat, lon) {
+    const la = Number(lat);
+    const lo = Number(lon);
+    if (!Number.isFinite(la) || !Number.isFinite(lo)) return null;
+    // Rough bounding box around Bulgaria
+    if (la < 41.1 || la > 44.35 || lo < 22.2 || lo > 28.75) return null;
+
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    let bestCity = "";
+    let bestKm = Infinity;
+    for (const [city, cLat, cLon] of BG_CITY_COORDS) {
+      const dLat = toRad(cLat - la);
+      const dLon = toRad(cLon - lo);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(la)) * Math.cos(toRad(cLat)) * Math.sin(dLon / 2) ** 2;
+      const km = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      if (km < bestKm) {
+        bestKm = km;
+        bestCity = city;
+      }
+    }
+    if (!bestCity || bestKm > 65) return null;
+    return {
+      ci: bestCity,
+      rg: bestCity,
+      cc: "BG",
+      cn: "България",
+      km: Math.round(bestKm * 10) / 10,
+    };
+  }
+
+  function detectExactCityViaBrowserGps(timeoutMs = 7000) {
+    return new Promise((resolve, reject) => {
+      if (!global.navigator || !global.navigator.geolocation) {
+        reject(new Error("Браузърът не поддържа GPS локация."));
+        return;
+      }
+      global.navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const hit = nearestBgCityFromCoords(
+            pos && pos.coords && pos.coords.latitude,
+            pos && pos.coords && pos.coords.longitude
+          );
+          if (!hit) {
+            reject(new Error("GPS координатите са извън обхвата на българските градове."));
+            return;
+          }
+          resolve(hit);
+        },
+        (err) => {
+          if (err && err.code === 1) {
+            reject(new Error("Достъпът до GPS локация беше отказан в браузъра."));
+          } else {
+            reject(new Error("Неуспешно засичане на GPS сигнал. Моля, изберете града ръчно."));
+          }
+        },
+        { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 300000 }
+      );
+    });
+  }
 
   function sofiaDateParts(tsMs) {
     const d = new Date(Number(tsMs || Date.now()));
@@ -2091,18 +2236,18 @@
     const h = String(hostnameRaw || "").toLowerCase();
     const isp = String(ispRaw || "").toLowerCase();
     if (
-      /\bvarna\b|\.vn\.|-vn-|varnanet|msat|interbild|ticha/i.test(h) ||
-      /msat cable|interbild|ticha|varna/i.test(isp)
+      /\bvarna\b|\.vn\.|-vn-|varnanet|varnalink|msat|interbild|ticha|aksakovo|devnya/i.test(h) ||
+      /msat cable|interbild|ticha|varna|varnalink/i.test(isp)
     ) {
       return "Варна";
     }
-    if (/\bplovdiv\b|\.pd\.|-pd-|dcc\.bg/i.test(h) || /\bplovdiv\b/i.test(isp)) {
+    if (/\bplovdiv\b|\.pd\.|-pd-|dcc\.bg|cooolbox/i.test(h) || /\bplovdiv\b|cooolbox/i.test(isp)) {
       return "Пловдив";
     }
-    if (/\bburgas\b|\.bs\.|-bs-|burgasnet/i.test(h) || /\bburgas\b/i.test(isp)) {
+    if (/\bburgas\b|\.bs\.|-bs-|burgasnet|unacs/i.test(h) || /\bburgas\b|unacs/i.test(isp)) {
       return "Бургас";
     }
-    if (/\bruse\b|networx-bg/i.test(h)) return "Русе";
+    if (/\bruse\b|\brousse\b|networx-bg/i.test(h)) return "Русе";
     if (/\bshumen\b/i.test(h)) return "Шумен";
     if (/\bdobrich\b/i.test(h)) return "Добрич";
     return "";
@@ -2115,22 +2260,83 @@
     return localizeCityName(trimmed, cc);
   }
 
+  function normalizeCountryCode(rawCountry) {
+    const s = String(rawCountry || "").trim();
+    if (!s) return "";
+    if (/^[A-Za-z]{2}$/.test(s)) return s.toUpperCase();
+    const low = s.toLowerCase();
+    const byName = {
+      bulgaria: "BG",
+      "българия": "BG",
+      turkey: "TR",
+      türkiye: "TR",
+      germany: "DE",
+      "united kingdom": "GB",
+      "great britain": "GB",
+      "united states": "US",
+      "united states of america": "US",
+      netherlands: "NL",
+      belgium: "BE",
+      austria: "AT",
+      spain: "ES",
+      france: "FR",
+      italy: "IT",
+      greece: "GR",
+      romania: "RO",
+      switzerland: "CH",
+      sweden: "SE",
+      norway: "NO",
+      denmark: "DK",
+    };
+    return byName[low] || "";
+  }
+
+  function normalizeIpSubnetKey(ipRaw) {
+    const ip = String(ipRaw || "").trim().toLowerCase();
+    if (!ip) return "";
+    const v4 = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/);
+    if (v4) {
+      return `v4:${v4[1]}.${v4[2]}.${v4[3]}`;
+    }
+    if (ip.includes(":")) {
+      const zoneStripped = ip.split("%")[0];
+      const parts = zoneStripped.split("::");
+      if (parts.length > 2) return "";
+      const left = parts[0] ? parts[0].split(":").filter(Boolean) : [];
+      const right = parts.length === 2 && parts[1] ? parts[1].split(":").filter(Boolean) : [];
+      const missing = Math.max(0, 8 - (left.length + right.length));
+      const full = [...left, ...Array(missing).fill("0"), ...right]
+        .slice(0, 8)
+        .map((h) => h.padStart(4, "0"));
+      if (full.length >= 4) {
+        return `v6:${full.slice(0, 4).join(":")}`;
+      }
+    }
+    return "";
+  }
+
   async function resolveVisitorGeoCookieless() {
-    // Query 3 independent cookieless GeoIP databases in parallel (CORS *, zero Set-Cookie)
-    // so national BG ISPs (Vivacom / A1 / Yettel) that list Sofia HQ in one DB
-    // still resolve accurately to regional cities like Варна, Пловдив, Бургас!
-    const [pInfo, pFree, pWho] = await Promise.all([
+    // Query 4 truly independent IPv4-first cookieless GeoIP engines in parallel (CORS *, zero Set-Cookie):
+    // 1) IPinfo (active measurement + PTR + postal)
+    // 2) GeoJS IPv4 (MaxMind GeoLite2)
+    // 3) DB-IP (European telecom subnet DB)
+    // 4) ipapi.is (independent RIR/WHOIS + PTR routing DB)
+    // Using IPv4-first endpoints prevents dual-stack phones from mixing rotating IPv6 SLAAC
+    // addresses with stale IP2Location IPv6 town guesses (such as Yambol for Varna carriers).
+    const [pInfo, pGeoJs, pDbIp, pIpApiIs] = await Promise.all([
       fetchJsonWithTimeoutCookieless("https://ipinfo.io/json", 2400),
-      fetchJsonWithTimeoutCookieless("https://free.freeipapi.com/api/v1/json", 2400),
-      fetchJsonWithTimeoutCookieless("https://ipwho.is/", 2400),
+      fetchJsonWithTimeoutCookieless("https://ipv4.geojs.io/v1/ip/geo.json", 2400),
+      fetchJsonWithTimeoutCookieless("https://api.db-ip.com/v2/free/self", 2400),
+      fetchJsonWithTimeoutCookieless("https://api.ipapi.is/", 2400),
     ]);
 
     const candidates = [];
 
     if (pInfo && (pInfo.country || pInfo.ip)) {
-      const cc = String(pInfo.country || "").toUpperCase();
+      const cc = normalizeCountryCode(pInfo.country);
       candidates.push({
         src: "ipinfo",
+        weight: 2.0,
         ip: String(pInfo.ip || ""),
         cc,
         country: pInfo.country,
@@ -2142,45 +2348,74 @@
       });
     }
 
-    if (pFree && (pFree.countryCode || pFree.ipAddress)) {
-      const cc = String(pFree.countryCode || "").toUpperCase();
+    if (pGeoJs && (pGeoJs.country_code || pGeoJs.ip)) {
+      const cc = normalizeCountryCode(pGeoJs.country_code);
       candidates.push({
-        src: "freeipapi",
-        ip: String(pFree.ipAddress || ""),
+        src: "geojs",
+        weight: 1.6,
+        ip: String(pGeoJs.ip || ""),
         cc,
-        country: pFree.countryName,
-        city: cleanCityString(pFree.cityName, cc),
-        region: cleanCityString(pFree.regionName, cc),
-        postal: String(pFree.zipCode || ""),
+        country: pGeoJs.country,
+        city: cleanCityString(pGeoJs.city, cc),
+        region: cleanCityString(pGeoJs.region, cc),
+        postal: "",
         hostname: "",
-        isp: String(pFree.asnOrganization || "").slice(0, 70),
+        isp: String(pGeoJs.organization_name || "").slice(0, 70),
       });
     }
 
-    if (pWho && pWho.success !== false && (pWho.country_code || pWho.ip)) {
-      const cc = String(pWho.country_code || "").toUpperCase();
+    if (pDbIp && (pDbIp.countryCode || pDbIp.ipAddress)) {
+      const cc = normalizeCountryCode(pDbIp.countryCode);
       candidates.push({
-        src: "ipwho",
-        ip: String(pWho.ip || ""),
+        src: "dbip",
+        weight: 1.4,
+        ip: String(pDbIp.ipAddress || ""),
         cc,
-        country: pWho.country,
-        city: cleanCityString(pWho.city, cc),
-        region: cleanCityString(pWho.region, cc),
-        postal: String(pWho.postal || ""),
+        country: pDbIp.countryName,
+        city: cleanCityString(pDbIp.city, cc),
+        region: cleanCityString(pDbIp.stateProv, cc),
+        postal: "",
         hostname: "",
-        isp: String((pWho.connection && (pWho.connection.isp || pWho.connection.org)) || "").slice(
-          0,
-          70
-        ),
+        isp: "",
       });
     }
 
+    if (pIpApiIs && !pIpApiIs.is_bogon && (pIpApiIs.ip || pIpApiIs.country || pIpApiIs.location)) {
+      const locObj =
+        pIpApiIs.location && typeof pIpApiIs.location === "object" ? pIpApiIs.location : pIpApiIs;
+      const compObj =
+        pIpApiIs.company && typeof pIpApiIs.company === "object" ? pIpApiIs.company : null;
+      const rawCountry = locObj.country_code || locObj.country || pIpApiIs.country || "";
+      const cc = normalizeCountryCode(rawCountry);
+      const rawIsp =
+        (compObj && compObj.name) ||
+        (typeof pIpApiIs.company === "string" ? pIpApiIs.company : "") ||
+        String(pIpApiIs.asn || "").replace(/^AS\d+\s+/i, "");
+      candidates.push({
+        src: "ipapi_is",
+        weight: 1.3,
+        ip: String(pIpApiIs.ip || ""),
+        cc,
+        country: rawCountry,
+        city: cleanCityString(locObj.city || pIpApiIs.city, cc),
+        region: cleanCityString(locObj.state || pIpApiIs.region, cc),
+        postal: String(locObj.zip || ""),
+        hostname: String(pIpApiIs.hostname || ""),
+        isp: String(rawIsp || "").slice(0, 70),
+      });
+    }
+
+    // Pure IPv6-only or strict firewall fallback
     if (candidates.length === 0) {
-      const dGeo = await fetchJsonWithTimeoutCookieless("https://get.geojs.io/v1/ip/geo.json", 2300);
+      const [dGeo, pFree] = await Promise.all([
+        fetchJsonWithTimeoutCookieless("https://get.geojs.io/v1/ip/geo.json", 2300),
+        fetchJsonWithTimeoutCookieless("https://free.freeipapi.com/api/v1/json", 2300),
+      ]);
       if (dGeo && (dGeo.country_code || dGeo.ip)) {
-        const cc = String(dGeo.country_code || "").toUpperCase();
+        const cc = normalizeCountryCode(dGeo.country_code);
         candidates.push({
-          src: "geojs",
+          src: "geojs_v6",
+          weight: 1.6,
           ip: String(dGeo.ip || ""),
           cc,
           country: dGeo.country,
@@ -2191,14 +2426,30 @@
           isp: String(dGeo.organization_name || "").slice(0, 70),
         });
       }
+      if (pFree && (pFree.countryCode || pFree.ipAddress)) {
+        const cc = normalizeCountryCode(pFree.countryCode);
+        candidates.push({
+          src: "freeipapi",
+          weight: 0.9,
+          ip: String(pFree.ipAddress || ""),
+          cc,
+          country: pFree.countryName,
+          city: cleanCityString(pFree.cityName, cc),
+          region: cleanCityString(pFree.regionName, cc),
+          postal: String(pFree.zipCode || ""),
+          hostname: "",
+          isp: String(pFree.asnOrganization || "").slice(0, 70),
+        });
+      }
     }
 
     if (candidates.length > 0) {
       const primary = candidates[0];
-      const ip = candidates.map((c) => c.ip).find(Boolean) || "";
+      // Prefer clean IPv4 address when available for stable network identity
+      const ipv4Match = candidates.map((c) => c.ip).find((x) => x && !x.includes(":"));
+      const ip = ipv4Match || candidates.map((c) => c.ip).find(Boolean) || "";
       const cc = candidates.map((c) => c.cc).find(Boolean) || "";
       const cn = localizeCountryBg(cc, primary.country);
-      const hostname = candidates.map((c) => c.hostname).find(Boolean) || "";
       let isp = candidates.map((c) => c.isp).find(Boolean) || "";
       let chosenCity = primary.city || "";
       let chosenRegion = primary.region || "";
@@ -2208,30 +2459,56 @@
       }
 
       if (cc === "BG") {
-        // 1. Check reverse DNS hostname or regional ISP signature (e.g. Varna ISPs / .vn. PTR)
-        const ptrCity = inferBgCityFromHostnameOrIsp(hostname, isp);
+        // 1. Reverse DNS PTR hostname or regional ISP signature across all providers
+        let ptrCity = "";
+        for (const c of candidates) {
+          ptrCity = inferBgCityFromHostnameOrIsp(c.hostname, c.isp || isp);
+          if (ptrCity) break;
+        }
+
         if (ptrCity) {
           chosenCity = ptrCity;
           chosenRegion = ptrCity;
         } else {
-          // 2. Non-Sofia regional specificity voting across all 3 GeoIP databases:
-          // National telecoms register HQ in Sofia ("София"), so if any provider reports a
-          // specific regional BG city (e.g. "Варна"), prefer the regional subnet match!
-          const nonSofiaVotes = new Map();
-          const regionForCity = new Map();
+          // 2. Weighted regional BG consensus with single-DB hallucination protection:
+          // National telecoms (Vivacom / A1 / Yettel) often list Sofia HQ for CGNAT pools.
+          // Accept a non-Sofia regional city when >=2 independent DBs agree OR Tier-1 IPinfo
+          // confirms it, while rejecting lone minor-DB hallucinations when >=2 DBs say Sofia.
+          const regionalStats = new Map(); // city -> { count, weight, region }
+          let sofiaCount = 0;
+
           for (const c of candidates) {
-            if (c.city && c.city !== "София" && c.city.toLowerCase() !== "sofia") {
-              nonSofiaVotes.set(c.city, (nonSofiaVotes.get(c.city) || 0) + 1);
-              if (c.region && !regionForCity.has(c.city)) {
-                regionForCity.set(c.city, c.region);
-              }
+            if (!c.city) continue;
+            if (c.city === "София" || c.city.toLowerCase() === "sofia") {
+              sofiaCount++;
+            } else {
+              const prev = regionalStats.get(c.city) || {
+                count: 0,
+                weight: 0,
+                region: c.region || c.city,
+              };
+              prev.count += 1;
+              prev.weight += Number(c.weight || 1);
+              if (!prev.region && c.region) prev.region = c.region;
+              regionalStats.set(c.city, prev);
             }
           }
 
-          if (nonSofiaVotes.size > 0) {
-            const bestRegional = Array.from(nonSofiaVotes.entries()).sort((a, b) => b[1] - a[1])[0][0];
-            chosenCity = bestRegional;
-            chosenRegion = regionForCity.get(bestRegional) || bestRegional;
+          if (regionalStats.size > 0) {
+            const ranked = Array.from(regionalStats.entries()).sort((a, b) => {
+              const aStrong = a[1].count >= 2 ? 1 : 0;
+              const bStrong = b[1].count >= 2 ? 1 : 0;
+              if (bStrong !== aStrong) return bStrong - aStrong;
+              return b[1].weight - a[1].weight;
+            });
+            const [bestCity, bestMeta] = ranked[0];
+            if (bestMeta.count >= 2 || bestMeta.weight >= 2.0 || sofiaCount < 2) {
+              chosenCity = bestCity;
+              chosenRegion = bestMeta.region || bestCity;
+            } else {
+              chosenCity = "София";
+              chosenRegion = "София";
+            }
           } else {
             // 3. Check 4-digit BG postal code (e.g. 9000–9199 -> Варна)
             for (const c of candidates) {
@@ -2330,6 +2607,82 @@
     }
   }
 
+  function getLocalOwnerDeviceId() {
+    try {
+      if (!global.localStorage) return "";
+      const val = String(global.localStorage.getItem(OWNER_DEVICE_ID_KEY) || "")
+        .trim()
+        .toUpperCase();
+      return /^[A-Z0-9]{6,12}$/.test(val) ? val : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function getLocalOwnerCityOverride() {
+    try {
+      if (!global.localStorage) return null;
+      const raw = global.localStorage.getItem(OWNER_CITY_OVERRIDE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && parsed.ci) {
+        return {
+          ci: String(parsed.ci).trim(),
+          rg: String(parsed.rg || parsed.ci).trim(),
+          cc: String(parsed.cc || "BG").trim().toUpperCase(),
+          cn: String(parsed.cn || "България").trim(),
+          manual: Boolean(parsed.manual),
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
+  function setLocalOwnerCityOverride(cityObj) {
+    try {
+      if (!global.localStorage) return;
+      if (!cityObj || !cityObj.ci) {
+        global.localStorage.removeItem(OWNER_CITY_OVERRIDE_KEY);
+        return;
+      }
+      const cc = String(cityObj.cc || "BG").trim().toUpperCase();
+      const ci = localizeCityName(String(cityObj.ci).trim(), cc);
+      global.localStorage.setItem(
+        OWNER_CITY_OVERRIDE_KEY,
+        JSON.stringify({
+          ci,
+          rg: String(cityObj.rg || ci).trim(),
+          cc,
+          cn: String(cityObj.cn || localizeCountryBg(cc, "България")).trim(),
+          manual: Boolean(cityObj.manual),
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  function ensureOwnerLocalIdentity() {
+    try {
+      if (!global.localStorage) return;
+      let ownerVid = getLocalOwnerDeviceId();
+      if (!ownerVid) {
+        ownerVid = randomHex(4).toUpperCase();
+        global.localStorage.setItem(OWNER_DEVICE_ID_KEY, ownerVid);
+      }
+      if (!getLocalOwnerCityOverride()) {
+        setLocalOwnerCityOverride({
+          ...DEFAULT_OWNER_HOME_CITY,
+          manual: false,
+        });
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   async function computeCurrentDeviceProfile() {
     const ua = (global.navigator && global.navigator.userAgent) || "";
     const { dev, os, br } = detectDeviceAndBrowser(ua);
@@ -2340,15 +2693,52 @@
     const lng = String((global.navigator && global.navigator.language) || "").slice(0, 16);
     const geo = await resolveVisitorGeoCookieless();
     const sigSeed = `nur_ckless_v1:${geo.ip || geo.cn}:${ua}:${scr}:${lng}`;
-    const vid = (await sha256Hex(sigSeed)).slice(0, 8).toUpperCase();
+    const networkVid = (await sha256Hex(sigSeed)).slice(0, 8).toUpperCase();
+    const ownerVid = getLocalOwnerDeviceId();
+    const vid = ownerVid || networkVid;
+    const ipSubnet = normalizeIpSubnetKey(geo.ip);
+
+    let ownerCity = getLocalOwnerCityOverride();
+
+    // If Admin browser already has granted GPS permission (no popup triggered), refine city silently
+    if (
+      unlockedPrivateKey &&
+      (!ownerCity || !ownerCity.manual) &&
+      global.navigator &&
+      global.navigator.permissions &&
+      typeof global.navigator.permissions.query === "function"
+    ) {
+      try {
+        const perm = await global.navigator.permissions.query({ name: "geolocation" });
+        if (perm && perm.state === "granted") {
+          const gpsCity = await detectExactCityViaBrowserGps(2200);
+          if (gpsCity && gpsCity.ci) {
+            ownerCity = { ...gpsCity, manual: false };
+            setLocalOwnerCityOverride(ownerCity);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    const finalCc = (ownerCity && ownerCity.cc) || geo.cc;
+    const finalCn = (ownerCity && ownerCity.cn) || geo.cn;
+    const finalCi = (ownerCity && ownerCity.ci) || geo.ci;
+    const finalRg = (ownerCity && ownerCity.rg) || geo.rg;
+
     return {
       vid,
+      networkVid,
+      isOwnerDevice: Boolean(ownerVid),
       ip: geo.ip,
-      cc: geo.cc,
-      flag: countryCodeToFlag(geo.cc),
-      cn: geo.cn,
-      ci: geo.ci,
-      rg: geo.rg,
+      ipSubnet,
+      cc: finalCc,
+      flag: countryCodeToFlag(finalCc),
+      cn: finalCn,
+      ci: finalCi,
+      rg: finalRg,
+      rawGeoCi: geo.ci,
       isp: geo.isp,
       dev,
       os,
@@ -2471,29 +2861,75 @@
     return { ok: true, id: ruleEnvelope.id };
   }
 
-  async function adminSetDeviceBlocked({ vid, ip, label, blocked, isThisDevice }) {
+  async function adminSetDeviceBlocked({ vid, altVids = [], ip, label, blocked, isThisDevice }) {
     if (isThisDevice) {
       setLocalOwnerDeviceBlocked(Boolean(blocked));
     }
+    const extraVids = Array.isArray(altVids)
+      ? altVids.map((x) => String(x || "").trim().toUpperCase()).filter(Boolean)
+      : [];
     return adminPublishVisitorRule({
       op: blocked ? "block_device" : "unblock_device",
       vid: String(vid || "").trim().toUpperCase(),
+      altVids: extraVids,
       ip: String(ip || "").trim(),
       label: String(label || "").trim().slice(0, 80),
     });
   }
 
-  async function adminSetVisitorCityOverride({ ip, vid, city, countryCode = "BG", countryName = "България" }) {
-    const cleanCity = localizeCityName(String(city || "").trim(), countryCode);
+  async function adminSetVisitorCityOverride({
+    ip,
+    ips = [],
+    ipSubnet,
+    subs = [],
+    vid,
+    altVids = [],
+    matchSubnet = false,
+    isThisDevice = false,
+    manual = true,
+    city,
+    countryCode = "BG",
+    countryName = "България",
+  }) {
+    const cc = String(countryCode || "BG").toUpperCase();
+    const cn = String(countryName || "България").trim();
+    const cleanCity = localizeCityName(String(city || "").trim(), cc);
     if (!cleanCity) throw new Error("Моля, въведете име на град (напр. Варна).");
+
+    if (isThisDevice) {
+      setLocalOwnerCityOverride({
+        ci: cleanCity,
+        rg: cleanCity,
+        cc,
+        cn,
+        manual: Boolean(manual),
+      });
+    }
+
+    const cleanIp = String(ip || "").trim();
+    const subKey = matchSubnet ? String(ipSubnet || normalizeIpSubnetKey(cleanIp) || "").trim() : "";
+    const extraIps = Array.isArray(ips)
+      ? ips.map((x) => String(x || "").trim()).filter(Boolean)
+      : [];
+    const extraSubs = Array.isArray(subs)
+      ? subs.map((x) => String(x || "").trim()).filter(Boolean)
+      : [];
+    const extraVids = Array.isArray(altVids)
+      ? altVids.map((x) => String(x || "").trim().toUpperCase()).filter(Boolean)
+      : [];
+
     return adminPublishVisitorRule({
       op: "set_city",
-      ip: String(ip || "").trim(),
+      ip: cleanIp,
+      ips: extraIps,
+      sub: subKey,
+      subs: extraSubs,
       vid: String(vid || "").trim().toUpperCase(),
+      altVids: extraVids,
       ci: cleanCity,
       rg: cleanCity,
-      cc: String(countryCode || "BG").toUpperCase(),
-      cn: String(countryName || "България").trim(),
+      cc,
+      cn,
     });
   }
 
@@ -2829,6 +3265,7 @@
     // Replay chronological E2EE rules (device blocks, city overrides, single visit deletions)
     const blockedDevicesMap = new Map(); // vid -> { vid, ip, label, ts }
     const cityByIp = new Map();
+    const cityBySubnet = new Map();
     const cityByVid = new Map();
     const deletedVisitIds = new Set();
 
@@ -2837,14 +3274,25 @@
       if (!rEntry || !rEntry.rule) continue;
       const r = rEntry.rule;
       if (r.op === "block_device" && r.vid) {
-        blockedDevicesMap.set(r.vid, {
+        const entry = {
           vid: r.vid,
           ip: r.ip || "",
           label: r.label || "Моето устройство",
           ts: rEntry.ts,
-        });
+        };
+        blockedDevicesMap.set(r.vid, entry);
+        if (Array.isArray(r.altVids)) {
+          for (const av of r.altVids) {
+            if (av) blockedDevicesMap.set(String(av).toUpperCase(), entry);
+          }
+        }
       } else if (r.op === "unblock_device" && r.vid) {
         blockedDevicesMap.delete(r.vid);
+        if (Array.isArray(r.altVids)) {
+          for (const av of r.altVids) {
+            if (av) blockedDevicesMap.delete(String(av).toUpperCase());
+          }
+        }
       } else if (r.op === "set_city" && r.ci) {
         const override = {
           ci: r.ci,
@@ -2854,7 +3302,23 @@
           flag: countryCodeToFlag(r.cc || "BG"),
         };
         if (r.ip) cityByIp.set(r.ip, override);
+        if (Array.isArray(r.ips)) {
+          for (const extraIp of r.ips) {
+            if (extraIp) cityByIp.set(String(extraIp).trim(), override);
+          }
+        }
+        if (r.sub) cityBySubnet.set(r.sub, override);
+        if (Array.isArray(r.subs)) {
+          for (const extraSub of r.subs) {
+            if (extraSub) cityBySubnet.set(String(extraSub).trim(), override);
+          }
+        }
         if (r.vid) cityByVid.set(r.vid, override);
+        if (Array.isArray(r.altVids)) {
+          for (const av of r.altVids) {
+            if (av) cityByVid.set(String(av).toUpperCase(), override);
+          }
+        }
       } else if (r.op === "delete_visit" && r.visitId) {
         deletedVisitIds.add(r.visitId);
       }
@@ -2868,7 +3332,12 @@
       const dec = decryptedVisitorCache.get(env.id);
       if (!dec || deletedVisitIds.has(dec.id)) continue;
 
-      const ov = (dec.ip && cityByIp.get(dec.ip)) || cityByVid.get(dec.vid) || null;
+      const decSub = dec.ip ? normalizeIpSubnetKey(dec.ip) : "";
+      const ov =
+        (dec.ip && cityByIp.get(dec.ip)) ||
+        cityByVid.get(dec.vid) ||
+        (decSub && cityBySubnet.get(decSub)) ||
+        null;
       const merged = ov
         ? {
             ...dec,
@@ -2906,6 +3375,7 @@
       hiddenVisits: hiddenVisitsNewestFirst,
       blockedDevices: Array.from(blockedDevicesMap.values()),
       cityOverrides: Object.fromEntries(cityByIp.entries()),
+      cityOverridesBySubnet: Object.fromEntries(cityBySubnet.entries()),
       cityOverridesByVid: Object.fromEntries(cityByVid.entries()),
       analytics,
     };
@@ -2995,6 +3465,8 @@
     config: CLOUD_CONFIG,
     normalizeStockQty,
     normalizeCatalogSettings,
+    normalizeIpSubnetKey,
+    detectExactCityViaBrowserGps,
     getPublicCatalog,
     createCustomerOrder,
     checkOrderStatuses,
@@ -3004,6 +3476,8 @@
     computeCurrentDeviceProfile,
     isLocalOwnerDeviceBlocked,
     setLocalOwnerDeviceBlocked,
+    getLocalOwnerCityOverride,
+    setLocalOwnerCityOverride,
     tryRestoreSavedAdminSession,
     adminLogin,
     adminLogout,
@@ -3026,3 +3500,4 @@
     adminSubscribeVisitorsLive,
   };
 })(window);
+

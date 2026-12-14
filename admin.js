@@ -139,7 +139,9 @@
     hiddenVisits: [],
     blockedDevices: [],
     cityOverrides: {},
+    cityOverridesBySubnet: {},
     cityOverridesByVid: {},
+    ownerAutoSyncKeys: new Set(),
     currentDeviceProfile: null,
     visitorAnalytics: null,
     visitorPeriodFilter: "all",
@@ -402,17 +404,110 @@
     state.hiddenVisits = visRes.hiddenVisits || [];
     state.blockedDevices = visRes.blockedDevices || [];
     state.cityOverrides = visRes.cityOverrides || {};
+    state.cityOverridesBySubnet = visRes.cityOverridesBySubnet || {};
     state.cityOverridesByVid = visRes.cityOverridesByVid || {};
     state.knownVisitIds = new Set(incoming.map((v) => v.id));
     state.visitorAnalytics = visRes.analytics || null;
   }
 
-  async function ensureCurrentDeviceProfile() {
-    if (state.currentDeviceProfile || !window.NurCloud?.computeCurrentDeviceProfile) return;
+  async function ensureCurrentDeviceProfile(forceRefresh = false) {
+    if (!forceRefresh && state.currentDeviceProfile) return;
+    if (!window.NurCloud?.computeCurrentDeviceProfile) return;
     try {
       state.currentDeviceProfile = await window.NurCloud.computeCurrentDeviceProfile();
     } catch {
       // ignore
+    }
+  }
+
+  async function autoSyncOwnerCityToCloudIfNeeded() {
+    const prof = state.currentDeviceProfile;
+    if (!prof || !window.NurCloud?.isAdminUnlocked?.() || !window.NurCloud?.adminSetVisitorCityOverride) {
+      return;
+    }
+
+    const ownerOv = window.NurCloud?.getLocalOwnerCityOverride?.();
+    const desiredCity = (ownerOv && ownerOv.ci) || prof.ci || "Варна";
+    const desiredCc = (ownerOv && ownerOv.cc) || prof.cc || "BG";
+    const desiredCn = (ownerOv && ownerOv.cn) || prof.cn || "България";
+    if (!desiredCity) return;
+
+    const ipMatched = !prof.ip || (state.cityOverrides[prof.ip] && state.cityOverrides[prof.ip].ci === desiredCity);
+    const subMatched =
+      !prof.ipSubnet ||
+      (state.cityOverridesBySubnet[prof.ipSubnet] &&
+        state.cityOverridesBySubnet[prof.ipSubnet].ci === desiredCity);
+    const vidMatched =
+      !prof.vid || (state.cityOverridesByVid[prof.vid] && state.cityOverridesByVid[prof.vid].ci === desiredCity);
+    const netVidMatched =
+      !prof.networkVid ||
+      (state.cityOverridesByVid[prof.networkVid] &&
+        state.cityOverridesByVid[prof.networkVid].ci === desiredCity);
+
+    const altVidsSet = new Set();
+    const extraIpsSet = new Set();
+    if (prof.networkVid && prof.networkVid !== prof.vid) {
+      altVidsSet.add(prof.networkVid);
+    }
+
+    // Catch past visits from this exact admin device (same OS + screen resolution or IP) that
+    // previously resolved to a misrouted carrier gateway (e.g. Ямбол) before persistent owner VID
+    const allVisits = [...(state.visits || []), ...(state.hiddenVisits || [])];
+    for (const v of allVisits) {
+      const sameIpOrVid =
+        (prof.ip && v.ip === prof.ip) ||
+        v.vid === prof.vid ||
+        (prof.networkVid && v.vid === prof.networkVid);
+      const sameHardwareWrongGateway =
+        Boolean(prof.os && v.os === prof.os && prof.scr && v.scr === prof.scr) &&
+        (v.ci === "Ямбол" || (prof.rawGeoCi && v.ci === prof.rawGeoCi));
+
+      if ((sameIpOrVid || sameHardwareWrongGateway) && v.ci !== desiredCity) {
+        if (v.vid) altVidsSet.add(v.vid);
+        if (v.ip) extraIpsSet.add(v.ip);
+      }
+    }
+
+    const hasMismatchedPastVisits = extraIpsSet.size > 0 || Array.from(altVidsSet).some(
+      (id) => !state.cityOverridesByVid[id] || state.cityOverridesByVid[id].ci !== desiredCity
+    );
+
+    if (ipMatched && subMatched && vidMatched && netVidMatched && !hasMismatchedPastVisits) {
+      return;
+    }
+
+    const syncKey = [
+      desiredCity,
+      prof.ip || "",
+      prof.ipSubnet || "",
+      prof.vid || "",
+      Array.from(altVidsSet).sort().join(","),
+      Array.from(extraIpsSet).sort().join(","),
+    ].join("|");
+
+    if (state.ownerAutoSyncKeys.has(syncKey)) return;
+    state.ownerAutoSyncKeys.add(syncKey);
+
+    try {
+      await window.NurCloud.adminSetVisitorCityOverride({
+        ip: prof.ip,
+        ips: Array.from(extraIpsSet),
+        ipSubnet: prof.ipSubnet,
+        vid: prof.vid,
+        altVids: Array.from(altVidsSet),
+        matchSubnet: true,
+        isThisDevice: true,
+        manual: Boolean(ownerOv && ownerOv.manual),
+        city: desiredCity,
+        countryCode: desiredCc,
+        countryName: desiredCn,
+      });
+      const refreshed = await window.NurCloud.adminLoadVisitors();
+      if (refreshed && refreshed.ok) {
+        applyVisitorResponseToState(refreshed, false);
+      }
+    } catch {
+      // non-blocking
     }
   }
 
@@ -425,6 +520,7 @@
       ]);
       if (!visRes) return;
       applyVisitorResponseToState(visRes, isLiveArrival);
+      await autoSyncOwnerCityToCloudIfNeeded();
       renderVisitorsNavBadge();
       renderVisitorsDashboard();
     } catch {
@@ -465,6 +561,7 @@
 
       if (visRes && visRes.ok) {
         applyVisitorResponseToState(visRes, false);
+        await autoSyncOwnerCityToCloudIfNeeded();
       }
 
       showDashboardScreen();
@@ -2069,15 +2166,19 @@
       return;
     }
 
+    const localOwnerOv = window.NurCloud?.getLocalOwnerCityOverride?.();
     const ov =
       (prof.ip && state.cityOverrides && state.cityOverrides[prof.ip]) ||
       (prof.vid && state.cityOverridesByVid && state.cityOverridesByVid[prof.vid]) ||
+      (prof.networkVid && state.cityOverridesByVid && state.cityOverridesByVid[prof.networkVid]) ||
+      (prof.ipSubnet && state.cityOverridesBySubnet && state.cityOverridesBySubnet[prof.ipSubnet]) ||
+      localOwnerOv ||
       null;
-    const effectiveCity = (ov && ov.ci) || prof.ci || "Неуточнен град";
+    const effectiveCity = (ov && ov.ci) || prof.ci || "Варна";
     const effectiveCountry = (ov && ov.cn) || prof.cn || "България";
     const effectiveFlag = (ov && ov.flag) || prof.flag || "🇧🇬";
     const localBlocked = Boolean(window.NurCloud?.isLocalOwnerDeviceBlocked?.());
-    const cloudBlocked = isVidBlocked(prof.vid);
+    const cloudBlocked = isVidBlocked(prof.vid) || isVidBlocked(prof.networkVid);
     const isBlocked = localBlocked || cloudBlocked;
 
     box.classList.toggle("is-blocked", isBlocked);
@@ -2093,6 +2194,24 @@
            </button>`
         : "";
 
+    const remainingYambolVisits =
+      effectiveCity === "Варна"
+        ? (state.visits || []).filter((v) => v.ci === "Ямбол")
+        : [];
+    const fixYambolBtn =
+      remainingYambolVisits.length > 0
+        ? `<button type="button" class="btn-secondary" id="fix-legacy-yambol-btn" style="min-height:36px;padding:0 12px;font-size:12.5px;" title="Обнови старите тестови влизания от друг мобилен/Wi-Fi IP, записани от оператора като Ямбол">
+             📍 Поправи „Ямбол“ → „Варна“ (${remainingYambolVisits.length})
+           </button>`
+        : "";
+
+    const ispCorrectionNote =
+      prof.rawGeoCi && prof.rawGeoCi !== effectiveCity
+        ? ` <span style="font-size:11.5px;color:var(--olive-success);">(ISP шлюз ${escapeHtml(
+            prof.rawGeoCi
+          )} → коригиран на ${escapeHtml(effectiveCity)})</span>`
+        : "";
+
     box.innerHTML = `
       <div class="owner-device-info">
         <div class="owner-device-title">
@@ -2102,7 +2221,7 @@
         <div class="owner-device-sub">
           Текущ Wi-Fi / Мрежа: <strong>${escapeHtml(effectiveFlag)} ${escapeHtml(
       effectiveCity
-    )}, ${escapeHtml(effectiveCountry)}</strong>
+    )}, ${escapeHtml(effectiveCountry)}</strong>${ispCorrectionNote}
           ${prof.isp ? ` • ${escapeHtml(prof.isp)}` : ""}
           ${prof.ip ? ` • IP: ${escapeHtml(prof.ip)}` : ""}
         </div>
@@ -2110,6 +2229,10 @@
 
       <div class="owner-device-actions">
         ${quickVarnaBtn}
+        ${fixYambolBtn}
+        <button type="button" class="micro-action-btn" id="detect-my-gps-city-btn" style="height:36px;padding:0 11px;font-size:12px;" title="Засечи реалния ми град чрез GPS координати в браузъра">
+          📡 GPS град
+        </button>
         <button type="button" class="micro-action-btn" id="edit-my-wifi-city-btn" style="height:36px;padding:0 11px;font-size:12px;">
           📍 Смени моя град
         </button>
@@ -2125,22 +2248,34 @@
     `;
   }
 
-  function openCityOverrideModal({ ip, vid, currentCity, currentCountry = "България", currentCc = "BG" }) {
-    const suggested = currentCity && currentCity !== "София" ? currentCity : "Варна";
+  function openCityOverrideModal({
+    ip,
+    ipSubnet = "",
+    vid,
+    altVids = [],
+    isThisDevice = false,
+    currentCity,
+    currentCountry = "България",
+    currentCc = "BG",
+  }) {
+    const suggested =
+      currentCity && currentCity !== "София" && !(isThisDevice && currentCity === "Ямбол")
+        ? currentCity
+        : "Варна";
     const presetCities = ["Варна", "София", "Пловдив", "Бургас", "Русе", "Шумен", "Стара Загора", "Кърджали"];
 
     openModal(`
       <button type="button" class="close-btn modal-close-floating" data-close-modal="1" aria-label="Затвори">✕</button>
       <div class="modal-padded">
-        <span class="eyebrow-label" style="margin-bottom:4px;">Точна локация за Wi-Fi мрежа / устройство</span>
+        <span class="eyebrow-label" style="margin-bottom:4px;">Точна локация за Wi-Fi мрежа / мобилен оператор / устройство</span>
         <h2 style="font-family:var(--font-serif);font-size:27px;margin:0 0 8px;">
           Задай точен град за #${escapeHtml(vid || "")}
         </h2>
         <p style="font-size:13.5px;color:var(--ink-secondary);margin:0 0 14px;">
-          Когато български Wi-Fi оператор (Vivacom / A1 / Yettel) регистрира IP адреса си в централата в София, тук можете да зададете реалния град (напр. <strong>Варна</strong>) за всички минали и бъдещи влизания от този Wi-Fi / телефон.
+          Българските оператори (Vivacom / A1 / Yettel) често маршрутизират мобилни и Wi-Fi IP адреси през шлюзове в други градове (напр. Ямбол или София). Задайте реалния град (напр. <strong>Варна</strong>) за всички минали и бъдещи влизания.
         </p>
 
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">
           ${presetCities
             .map(
               (c) =>
@@ -2149,6 +2284,11 @@
                 )}" style="font-weight:700;">${escapeHtml(c)}</button>`
             )
             .join("")}
+          ${
+            isThisDevice
+              ? `<button type="button" class="micro-action-btn" id="modal-gps-detect-btn" style="font-weight:700;border-color:var(--gold-accent);">📡 Засечи с GPS</button>`
+              : ""
+          }
         </div>
 
         <form id="city-override-form" style="display:grid;gap:12px;">
@@ -2158,6 +2298,10 @@
               suggested
             )}" placeholder="напр. Варна" required />
           </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-secondary);cursor:pointer;">
+            <input type="checkbox" id="co-match-subnet" ${isThisDevice ? "checked" : ""} />
+            <span>Приложи и за динамични IP адреси в същата подмрежа (/24 Wi-Fi / мобилен пул)</span>
+          </label>
           <div style="font-size:12px;color:var(--ink-muted);">
             Обвързва се криптирано с ${ip ? `IP: <strong>${escapeHtml(ip)}</strong> и ` : ""}Устройство <strong>#${escapeHtml(
       vid
@@ -2178,18 +2322,44 @@
       });
     });
 
+    document.getElementById("modal-gps-detect-btn")?.addEventListener("click", async () => {
+      const btn = document.getElementById("modal-gps-detect-btn");
+      if (btn) btn.textContent = "📡 Засичане...";
+      try {
+        const gps = await window.NurCloud.detectExactCityViaBrowserGps();
+        const inp = document.getElementById("co-city-inp");
+        if (inp && gps && gps.ci) {
+          inp.value = gps.ci;
+          showToast(`GPS засече: ${gps.ci}! Натиснете „Запази града“.`);
+        }
+      } catch (err) {
+        showToast(err.message || "Неуспешно GPS засичане.");
+      } finally {
+        if (btn) btn.textContent = "📡 Засечи с GPS";
+      }
+    });
+
     document.getElementById("city-override-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const newCity = (document.getElementById("co-city-inp")?.value || "").trim();
+      const matchSubnet = Boolean(document.getElementById("co-match-subnet")?.checked);
       if (!newCity) return;
       try {
         await window.NurCloud.adminSetVisitorCityOverride({
           ip,
+          ipSubnet,
           vid,
+          altVids,
+          matchSubnet,
+          isThisDevice,
+          manual: true,
           city: newCity,
           countryCode: currentCc || "BG",
           countryName: currentCountry || "България",
         });
+        if (isThisDevice) {
+          await ensureCurrentDeviceProfile(true);
+        }
         closeModal();
         await loadVisitorsData(false);
         showToast(`Локацията е обновена на: ${newCity}!`);
@@ -2435,12 +2605,19 @@
 
     const visibleRows = filtered.slice(0, state.visitorDisplayLimit);
     const remaining = filtered.length - visibleRows.length;
-    const myVid = state.currentDeviceProfile ? state.currentDeviceProfile.vid : "";
+    const curProf = state.currentDeviceProfile;
+    const myVid = curProf ? curProf.vid : "";
+    const myNetVid = curProf ? curProf.networkVid || "" : "";
+    const myIp = curProf ? curProf.ip || "" : "";
 
     const rowsHtml = visibleRows
       .map((v) => {
         const isLive = state.freshLiveVisitIds.has(v.id);
-        const isMe = Boolean(myVid && v.vid === myVid);
+        const isMe = Boolean(
+          (myVid && v.vid === myVid) ||
+            (myNetVid && v.vid === myNetVid) ||
+            (myIp && v.ip && v.ip === myIp)
+        );
         const locTitle = v.ci ? `${v.ci}, ${v.cn}` : v.cn || "Неизвестна локация";
         const locSubParts = [];
         if (v.rg && v.rg !== v.ci) locSubParts.push(`Обл. ${v.rg}`);
@@ -3324,15 +3501,23 @@
       const prof = state.currentDeviceProfile;
       if (!prof) return;
 
+      const altVids = prof.networkVid && prof.networkVid !== prof.vid ? [prof.networkVid] : [];
+
       if (e.target.closest("#pin-my-wifi-varna-btn")) {
         try {
           await window.NurCloud.adminSetVisitorCityOverride({
             ip: prof.ip,
+            ipSubnet: prof.ipSubnet,
             vid: prof.vid,
+            altVids,
+            matchSubnet: true,
+            isThisDevice: true,
+            manual: true,
             city: "Варна",
             countryCode: "BG",
             countryName: "България",
           });
+          await ensureCurrentDeviceProfile(true);
           await loadVisitorsData(false);
           showToast("Вашият Wi-Fi / телефон вече се отчита като: 🇧🇬 Варна, България!");
         } catch (err) {
@@ -3341,14 +3526,90 @@
         return;
       }
 
+      if (e.target.closest("#fix-legacy-yambol-btn")) {
+        const yambolVisits = [...(state.visits || []), ...(state.hiddenVisits || [])].filter(
+          (v) => v.ci === "Ямбол"
+        );
+        if (yambolVisits.length === 0) return;
+        const ipsToFix = Array.from(new Set(yambolVisits.map((v) => v.ip).filter(Boolean)));
+        const vidsToFix = Array.from(
+          new Set([...altVids, ...yambolVisits.map((v) => v.vid).filter(Boolean)])
+        );
+        const subsToFix = Array.from(
+          new Set(
+            ipsToFix
+              .map((ipStr) => window.NurCloud?.normalizeIpSubnetKey?.(ipStr) || "")
+              .filter(Boolean)
+          )
+        );
+        try {
+          await window.NurCloud.adminSetVisitorCityOverride({
+            ip: prof.ip,
+            ips: ipsToFix,
+            ipSubnet: prof.ipSubnet,
+            subs: subsToFix,
+            vid: prof.vid,
+            altVids: vidsToFix,
+            matchSubnet: true,
+            isThisDevice: true,
+            manual: true,
+            city: "Варна",
+            countryCode: "BG",
+            countryName: "България",
+          });
+          await ensureCurrentDeviceProfile(true);
+          await loadVisitorsData(false);
+          showToast(`Всички ${yambolVisits.length} записа от „Ямбол“ са прехвърлени към: 🇧🇬 Варна!`);
+        } catch (err) {
+          showToast(err.message || "Грешка при обновяване на записите.");
+        }
+        return;
+      }
+
+      if (e.target.closest("#detect-my-gps-city-btn")) {
+        const gpsBtn = document.getElementById("detect-my-gps-city-btn");
+        if (gpsBtn) gpsBtn.textContent = "📡 GPS...";
+        try {
+          const gps = await window.NurCloud.detectExactCityViaBrowserGps();
+          await window.NurCloud.adminSetVisitorCityOverride({
+            ip: prof.ip,
+            ipSubnet: prof.ipSubnet,
+            vid: prof.vid,
+            altVids,
+            matchSubnet: true,
+            isThisDevice: true,
+            manual: true,
+            city: gps.ci,
+            countryCode: gps.cc || "BG",
+            countryName: gps.cn || "България",
+          });
+          await ensureCurrentDeviceProfile(true);
+          await loadVisitorsData(false);
+          showToast(`📡 Точен GPS град зададен: 🇧🇬 ${gps.ci}, България!`);
+        } catch (err) {
+          showToast(err.message || "Неуспешно GPS засичане.");
+        } finally {
+          const btnAfter = document.getElementById("detect-my-gps-city-btn");
+          if (btnAfter) btnAfter.textContent = "📡 GPS град";
+        }
+        return;
+      }
+
       if (e.target.closest("#edit-my-wifi-city-btn")) {
+        const localOwnerOv = window.NurCloud?.getLocalOwnerCityOverride?.();
         const ov =
           (prof.ip && state.cityOverrides && state.cityOverrides[prof.ip]) ||
           (prof.vid && state.cityOverridesByVid && state.cityOverridesByVid[prof.vid]) ||
+          (prof.networkVid && state.cityOverridesByVid && state.cityOverridesByVid[prof.networkVid]) ||
+          (prof.ipSubnet && state.cityOverridesBySubnet && state.cityOverridesBySubnet[prof.ipSubnet]) ||
+          localOwnerOv ||
           null;
         openCityOverrideModal({
           ip: prof.ip,
+          ipSubnet: prof.ipSubnet,
           vid: prof.vid,
+          altVids,
+          isThisDevice: true,
           currentCity: (ov && ov.ci) || prof.ci || "Варна",
           currentCountry: (ov && ov.cn) || prof.cn || "България",
           currentCc: (ov && ov.cc) || prof.cc || "BG",
@@ -3358,11 +3619,12 @@
 
       if (e.target.closest("#toggle-block-my-device-btn")) {
         const localBlocked = Boolean(window.NurCloud?.isLocalOwnerDeviceBlocked?.());
-        const cloudBlocked = isVidBlocked(prof.vid);
+        const cloudBlocked = isVidBlocked(prof.vid) || isVidBlocked(prof.networkVid);
         const nextBlocked = !(localBlocked || cloudBlocked);
         try {
           await window.NurCloud.adminSetDeviceBlocked({
             vid: prof.vid,
+            altVids,
             ip: prof.ip,
             label: prof.os || "Моят телефон",
             blocked: nextBlocked,
@@ -3410,9 +3672,19 @@
         const allItems = [...state.visits, ...(state.hiddenVisits || [])];
         const target = allItems.find((x) => x.id === visitId);
         if (target) {
+          const prof = state.currentDeviceProfile;
+          const isMe = Boolean(
+            prof &&
+              (target.vid === prof.vid ||
+                (prof.networkVid && target.vid === prof.networkVid) ||
+                (prof.ip && target.ip === prof.ip))
+          );
           openCityOverrideModal({
             ip: target.ip,
-            vid: target.vid,
+            ipSubnet: window.NurCloud?.normalizeIpSubnetKey?.(target.ip) || "",
+            vid: isMe && prof ? prof.vid : target.vid,
+            altVids: isMe && prof ? Array.from(new Set([target.vid, prof.networkVid].filter(Boolean))) : [],
+            isThisDevice: isMe,
             currentCity: target.ci || "Варна",
             currentCountry: target.cn || "България",
             currentCc: target.cc || "BG",
@@ -3428,10 +3700,17 @@
         const osLabel = blockBtn.getAttribute("data-vis-block-os") || "Устройство";
         const currentlyBlocked = blockBtn.getAttribute("data-vis-currently-blocked") === "1";
         const nextBlocked = !currentlyBlocked;
-        const isMe = Boolean(state.currentDeviceProfile && state.currentDeviceProfile.vid === vid);
+        const prof = state.currentDeviceProfile;
+        const isMe = Boolean(
+          prof &&
+            (prof.vid === vid ||
+              (prof.networkVid && prof.networkVid === vid) ||
+              (prof.ip && ip && prof.ip === ip))
+        );
         try {
           await window.NurCloud.adminSetDeviceBlocked({
-            vid,
+            vid: isMe && prof ? prof.vid : vid,
+            altVids: isMe && prof ? Array.from(new Set([vid, prof.networkVid].filter(Boolean))) : [],
             ip,
             label: osLabel,
             blocked: nextBlocked,
