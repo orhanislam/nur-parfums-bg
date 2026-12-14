@@ -490,9 +490,9 @@
           <!-- Generator Controls Card -->
           <div class="admin-panel-card ad-studio-card" style="margin-bottom:18px;">
             <div class="ad-studio-halal-strip">
-              <span class="ad-halal-pill">🛡️ Салафи Халал Защита</span>
+              <span class="ad-halal-pill">🛡️ Филмова 2D Анимация &amp; Премиум Глас</span>
               <span>
-                Напълно отделен 16 GB облачен рендер: <strong>не засяга 24/7 Да'уа Автопилота</strong> и не смесва аяти или хадиси с търговия. Генерира 1080×1920 @ 60fps 2D житейско стори с безликия герой + реалните снимки и цени на <strong>nurpazar.com</strong> (Муск 6 ml рол-он <strong>10 €</strong> • Кадифен килим <strong>15 €</strong> • Еконт/Спиди с Преглед).
+                <strong>Всеки път РАЗЛИЧНО ново 2D стори с чист ежедневен хумор!</strong> Включва <strong>премиум глас от Google Gemini Studio TTS</strong>, 6–7 динамични кадъра, <strong>истинска филмова IK походка без плъзгане</strong> и реалните снимки и цени на <strong>nurpazar.com</strong> (100% Салафи Халал — 0% Коран/Хадис в реклама, 0% музика, 0% лица).
               </span>
             </div>
 
@@ -531,7 +531,42 @@
               </div>
 
               <div>
-                <label class="field-label" for="np-ad-postmode-select">2. Качване или Само Рендер за Преглед</label>
+                <label class="field-label" for="np-ad-voice-select">2. Премиум Мъжки Глас (Gemini Studio TTS)</label>
+                <select id="np-ad-voice-select" class="form-input ad-select-input">
+                  <option value="auto_premium" selected>
+                    ✨ Автоматичен Премиум Глас (според хумора на сторито)
+                  </option>
+                  <option value="Puck">
+                    😄 Puck — Жив, свеж и забавен разказвач (Gemini Studio)
+                  </option>
+                  <option value="Orus">
+                    🎙️ Orus — Топъл и уверен рекламен глас (Gemini Studio)
+                  </option>
+                  <option value="Charon">
+                    🎬 Charon — Дълбок филмов баритон (Gemini Studio)
+                  </option>
+                  <option value="Iapetus">
+                    🔊 Iapetus — Кристално чист студиен диктор (Gemini Studio)
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div class="ad-studio-form-grid" style="margin-top:14px;">
+              <div>
+                <label class="field-label" for="np-ad-custom-note">
+                  3. Идея за шега / житейска ситуация по желание (остави празно за автоматично ново стори)
+                </label>
+                <input
+                  type="text"
+                  id="np-ad-custom-note"
+                  class="form-input"
+                  placeholder="Автоматично: всеки път измисля различно ново забавно стори..."
+                />
+              </div>
+
+              <div>
+                <label class="field-label" for="np-ad-postmode-select">4. Качване или Само Рендер за Преглед</label>
                 <select id="np-ad-postmode-select" class="form-input ad-select-input">
                   <option value="RENDER_ONLY" selected>
                     📥 Само рендер на MP4 за преглед и сваляне тук (Препоръчано)
@@ -546,21 +581,9 @@
               </div>
             </div>
 
-            <div style="margin-top:14px;">
-              <label class="field-label" for="np-ad-custom-note">
-                3. Допълнителен житейски акцент по желание (без Коран/хадиси)
-              </label>
-              <input
-                type="text"
-                id="np-ad-custom-note"
-                class="form-input"
-                placeholder="Остави празно за готовия проверен български 2D стори сценарий..."
-              />
-            </div>
-
             <div class="ad-studio-cta-bar">
               <button type="button" class="btn-primary ad-render-main-btn" id="np-ad-start-btn">
-                🎬 Рендирай 1080p60 2D Стори Реклама (~2 мин)
+                🎬 Рендирай Ново 1080p60 2D Стори с Премиум Глас (~2 мин)
               </button>
               <button type="button" class="btn-secondary" id="np-ad-copy-link-btn">
                 🔗 Копирай TikTok Линк за Кампанията
@@ -724,6 +747,6 @@
   <div id="printable-slip-area"></div>
 
   <script src="cloud-sync.js?v=16"></script>
-  <script src="admin.js?v=14"></script>
+  <script src="admin.js?v=15"></script>
 </body>
 </html>

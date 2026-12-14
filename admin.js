@@ -3165,6 +3165,7 @@
   async function startNew2dAdRender() {
     const btn = document.getElementById("np-ad-start-btn");
     const campaign = document.getElementById("np-ad-campaign-select")?.value || "musk_collection";
+    const voiceChoice = document.getElementById("np-ad-voice-select")?.value || "auto_premium";
     const postMode = document.getElementById("np-ad-postmode-select")?.value || "RENDER_ONLY";
     const customNote = (document.getElementById("np-ad-custom-note")?.value || "").trim();
 
@@ -3176,7 +3177,7 @@
 
     if (btn) {
       btn.disabled = true;
-      btn.textContent = "⏳ Изпращане към 16 GB сървъра...";
+      btn.textContent = "⏳ Генериране на ново стори + Gemini глас...";
     }
     setAdStudioFeedback("", true);
 
@@ -3196,6 +3197,7 @@
               campaign,
               post_mode: postMode,
               custom_note: customNote,
+              voice_choice: voiceChoice,
             },
           }),
         }
@@ -3207,10 +3209,10 @@
       }
 
       setAdStudioFeedback(
-        "✅ Рендирането стартира! След ~2 минути готовото 1080p60 MP4 видео ще се появи долу автоматично за преглед и сваляне.",
+        "✅ Стартирано! 16 GB сървърът създава НОВО различно 2D стори с Премиум Gemini Studio глас и филмова походка (~2 мин).",
         true
       );
-      showToast("🎬 Стартирано рендиране на 1080p60 2D Стори Реклама!");
+      showToast("🎬 Стартирано ново 1080p60 2D Стори с Премиум Глас!");
       setTimeout(() => load2dAdRuns(false), 3800);
     } catch (err) {
       setAdStudioFeedback(`❌ Грешка при стартиране: ${err.message || err}`, false);
@@ -3218,7 +3220,7 @@
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = "🎬 Рендирай 1080p60 2D Стори Реклама (~2 мин)";
+        btn.textContent = "🎬 Рендирай Ново 1080p60 2D Стори с Премиум Глас (~2 мин)";
       }
     }
   }
@@ -3257,8 +3259,16 @@
       }
       if (detailsEl && bundle.summary) {
         const s = bundle.summary;
+        const voiceInfo = s.voiceUsed
+          ? `${escapeHtml(String(s.ttsEngineUsed || "Gemini Studio"))} • Глас: ${escapeHtml(String(s.voiceUsed))}`
+          : "Чист БГ Студиен Глас";
+        const shotInfo = s.shotCount ? ` • ${escapeHtml(String(s.shotCount))} динамични кадъра` : "";
+        const archInfo = s.storyArchetypeId
+          ? `<br/><strong>Сюжетен епизод:</strong> <code>${escapeHtml(String(s.storyArchetypeId))}</code>`
+          : "";
         detailsEl.innerHTML = `
-          <strong>Формат:</strong> 1080×1920 @ ${escapeHtml(String(s.fps || 60))}fps (${escapeHtml(String(s.durationSec || ""))} сек. • ${escapeHtml(String(s.sizeMb || ""))} MB)<br/>
+          <strong>Формат:</strong> 1080×1920 @ ${escapeHtml(String(s.fps || 60))}fps (${escapeHtml(String(s.durationSec || ""))} сек. • ${escapeHtml(String(s.sizeMb || ""))} MB${shotInfo})<br/>
+          <strong>Премиум Озвучаване:</strong> 🎙️ ${voiceInfo}${archInfo}<br/>
           <strong>Проследяващ линк:</strong> <code>${escapeHtml(String(s.deepLinkUrl || "https://nurpazar.com/?ref=tiktok"))}</code><br/>
           <strong>Салафи Халал Одит:</strong> ✅ 0% Коран/Хадис в реклама • 0% Музика • 0% Лица`;
       }
