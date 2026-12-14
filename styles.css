@@ -3612,3 +3612,122 @@ a {
     margin: 0 auto;
   }
 }
+
+/* ==========================================================================
+   Product Discount (-1 EUR) & Multi-Item Cart Discount (-2 EUR / extra item)
+   ========================================================================== */
+
+.hero-promo-callout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 15px;
+  margin: -10px 0 22px;
+  border-radius: var(--radius-sm);
+  background-color: var(--olive-bg);
+  border: 1px solid hsla(146, 36%, 29%, 0.25);
+  font-size: 13.5px;
+  color: var(--ink-primary);
+  line-height: 1.45;
+}
+
+.promo-pill-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background-color: var(--olive-success);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.old-price-btn {
+  opacity: 0.65;
+  font-weight: 500;
+  margin-right: 3px;
+}
+
+.old-price-metric {
+  font-size: 18px;
+  color: var(--ink-muted);
+  font-weight: 500;
+  margin-right: 5px;
+}
+
+.old-price-inline {
+  font-size: 16px;
+  color: var(--ink-muted);
+  font-weight: 500;
+  margin-right: 6px;
+  text-decoration: line-through;
+}
+
+.product-tag.promo-discount-tag {
+  background-color: var(--crimson-error);
+  color: #fff;
+  border-color: transparent;
+}
+
+.price-main-group {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.price-old-strike {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+
+.bundle-hint-note {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--olive-success);
+  margin-top: -4px;
+}
+
+.cart-promo-banner {
+  padding: 10px 22px;
+  background-color: var(--olive-bg);
+  border-bottom: 1px solid hsla(146, 36%, 29%, 0.22);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.45;
+}
+
+.cart-promo-banner.is-active-discount {
+  background-color: hsla(146, 42%, 28%, 0.14);
+  color: var(--olive-success);
+  font-weight: 700;
+}
+
+.totals-row.discount-row {
+  color: var(--olive-success);
+  font-weight: 700;
+}
+
+.discount-amount-green {
+  color: var(--olive-success);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.total-savings-pill {
+  margin-top: 2px;
+  padding: 6px 10px;
+  border-radius: var(--radius-xs);
+  background-color: var(--olive-bg);
+  color: var(--olive-success);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}

@@ -799,6 +799,8 @@
     return "econt";
   }
 
+  const EXTRA_ITEM_CART_DISCOUNT_EUR = 2;
+
   async function createCustomerOrder(payload, source = "storefront") {
     const items = (payload.items || []).map((item) => {
       let img = String(item.image || "");
@@ -815,10 +817,15 @@
       };
     });
 
-    const subtotalEur = Number(
+    const itemsSubtotalEur = Number(
       items.reduce((s, i) => s + i.priceEur * i.qty, 0).toFixed(2)
     );
     const totalQty = items.reduce((s, i) => s + i.qty, 0);
+    const extraQty = Math.max(0, totalQty - 1);
+    const discountEur = Number(
+      Math.min(itemsSubtotalEur, extraQty * EXTRA_ITEM_CART_DISCOUNT_EUR).toFixed(2)
+    );
+    const subtotalEur = Number(Math.max(0, itemsSubtotalEur - discountEur).toFixed(2));
     const createdAt = formatSofiaNow();
     const orderNumber =
       payload.orderNumber || `#NUR-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -873,6 +880,8 @@
       },
       items,
       totalQty,
+      itemsSubtotalEur,
+      discountEur,
       subtotalEur,
       subtotalBgn: Number((subtotalEur * BGN_PER_EUR).toFixed(2)),
       stockDeductedMap,
@@ -900,6 +909,8 @@
             status: "new",
             courier: orderObj.courier,
             trackingNumber: "",
+            itemsSubtotalEur,
+            discountEur,
             subtotalEur,
             items: items.map((i) => ({ name: i.name, qty: i.qty, priceEur: i.priceEur })),
           },
@@ -1306,6 +1317,9 @@
               courier: patch.courier ?? existingOrder.courier ?? "econt",
               trackingNumber:
                 patch.trackingNumber ?? existingOrder.trackingNumber ?? "",
+              itemsSubtotalEur:
+                existingOrder.itemsSubtotalEur ?? existingOrder.subtotalEur,
+              discountEur: existingOrder.discountEur ?? 0,
               subtotalEur: existingOrder.subtotalEur,
               items: (existingOrder.items || []).map((i) => ({
                 name: i.name,
@@ -1451,6 +1465,7 @@
     const normStock = normalizeStockQty(payload.stockQty);
     const effectiveInStock =
       normStock !== null ? normStock > 0 : payload.inStock !== false;
+    const effPrice = Number(Number(payload.priceEur || (isPerfume ? 9 : 14)).toFixed(2));
     const newItem = {
       id: prodId,
       type: payload.type,
@@ -1459,7 +1474,8 @@
         ? "6 ml рол-он шишенце • 0% Алкохол"
         : "Кадифен килим / Сеждаде • ~ 70 × 110 см",
       badge: isPerfume ? "0% Алкохол • 6 ml Рол-он" : "Меко Кадифе",
-      priceEur: Number(Number(payload.priceEur || 10).toFixed(2)),
+      oldPriceEur: Number((effPrice + 1).toFixed(2)),
+      priceEur: effPrice,
       image: payload.image,
       shortNotes: String(payload.shortNotes || "").trim(),
       description: `${String(payload.name || "").trim()} — ${String(

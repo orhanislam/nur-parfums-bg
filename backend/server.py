@@ -564,6 +564,12 @@ async def send_telegram_order_alert(order: Dict[str, Any], is_test: bool = False
             f"• {i['name']} × {i['qty']} — {i['priceEur'] * i['qty']:.2f} €"
             for i in order.get("items", [])
         )
+        disc_eur = float(order.get("discountEur", 0) or 0)
+        disc_line = (
+            f"\n🎁 Отстъпка за доп. продукти (−2 € / бр.): −{disc_eur:.2f} €"
+            if disc_eur > 0
+            else ""
+        )
         cust = order.get("customer") or {}
         bgn = float(order.get("subtotalEur", 0)) * BGN_PER_EUR
         note_line = f"\n📝 Бележка: {cust.get('note')}" if cust.get("note") else ""
@@ -574,7 +580,7 @@ async def send_telegram_order_alert(order: Dict[str, Any], is_test: bool = False
             f"📍 {order.get('deliveryLabel')}: {cust.get('city')}, {cust.get('office')}"
             f"{note_line}\n"
             f"──────────────\n"
-            f"{items_txt}\n"
+            f"{items_txt}{disc_line}\n"
             f"──────────────\n"
             f"💶 Наложен платеж: {order.get('subtotalEur', 0):.2f} € ({bgn:.2f} лв.) + доставка"
         )
@@ -616,6 +622,9 @@ async def api_get_catalog():
     }
 
 
+EXTRA_ITEM_CART_DISCOUNT_EUR = 2.0
+
+
 @app.post("/api/orders")
 async def api_create_order(payload: OrderCreateIn, request: Request):
     ip = get_client_ip(request)
@@ -623,12 +632,12 @@ async def api_create_order(payload: OrderCreateIn, request: Request):
         raise HTTPException(status_code=429, detail="Твърде много заявки. Моля, опитайте след малко.")
 
     order_items: List[Dict[str, Any]] = []
-    subtotal_eur = 0.0
+    items_subtotal_eur = 0.0
     total_qty = 0
     for item in payload.items:
         line_price = round(float(item.priceEur), 2)
         qty = int(item.qty)
-        subtotal_eur += line_price * qty
+        items_subtotal_eur += line_price * qty
         total_qty += qty
         img_str = item.image
         # Avoid storing huge base64 images inside each order row if standard relative path isn't used
@@ -645,7 +654,10 @@ async def api_create_order(payload: OrderCreateIn, request: Request):
             }
         )
 
-    subtotal_eur = round(subtotal_eur, 2)
+    items_subtotal_eur = round(items_subtotal_eur, 2)
+    extra_qty = max(0, total_qty - 1)
+    discount_eur = round(min(items_subtotal_eur, extra_qty * EXTRA_ITEM_CART_DISCOUNT_EUR), 2)
+    subtotal_eur = round(max(0.0, items_subtotal_eur - discount_eur), 2)
     now_dt = now_sofia()
     order_number = generate_unique_order_number(payload.orderNumber)
     delivery_label = payload.deliveryLabel or (
@@ -678,6 +690,8 @@ async def api_create_order(payload: OrderCreateIn, request: Request):
         },
         "items": order_items,
         "totalQty": total_qty,
+        "itemsSubtotalEur": items_subtotal_eur,
+        "discountEur": discount_eur,
         "subtotalEur": subtotal_eur,
         "subtotalBgn": round(subtotal_eur * BGN_PER_EUR, 2),
         "stockDeductedMap": stock_deducted_map,
@@ -728,6 +742,8 @@ async def api_check_order_status(payload: OrderStatusCheckIn):
                     "courier": found.get("courier", ""),
                     "trackingNumber": found.get("trackingNumber", ""),
                     "deliveryLabel": found.get("deliveryLabel", ""),
+                    "itemsSubtotalEur": found.get("itemsSubtotalEur", found.get("subtotalEur", 0)),
+                    "discountEur": found.get("discountEur", 0),
                     "subtotalEur": found.get("subtotalEur", 0),
                     "items": [
                         {"name": i.get("name"), "qty": i.get("qty"), "priceEur": i.get("priceEur")}

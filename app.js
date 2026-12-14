@@ -1,6 +1,6 @@
 /* ==========================================================================
-   НУР ПАЗАР — Муск Парфюми за Мазане (10 €) & Килим (15 €)
-   Първо парфюмите със сребристо 6 ml рол-он шишенце, после реалният килим
+   НУР ПАЗАР — Муск Парфюми за Мазане (9 € от 10 €) & Килим (14 € от 15 €)
+   + Автоматична отстъпка −2 € за всеки следващ добавен продукт в количката
    Доставката е изцяло за сметка на купувача
    ========================================================================== */
 
@@ -8,6 +8,8 @@
   "use strict";
 
   const BGN_PER_EUR = 1.95583;
+  const PRODUCT_DISCOUNT_EUR = 1;
+  const EXTRA_ITEM_CART_DISCOUNT_EUR = 2;
   const HF_BACKEND_ORIGIN = "https://orhanislam-nur-parfums-bg.hf.space";
 
   function resolveApiBase() {
@@ -32,14 +34,15 @@
 
   /** @type {Array<Object>} */
   const DEFAULT_PRODUCTS = [
-    // ==================== 1. МУСК ПАРФЮМИ ЗА МАЗАНЕ (10.00 €) ====================
+    // ==================== 1. МУСК ПАРФЮМИ ЗА МАЗАНЕ (9.00 € от 10.00 €) ====================
     {
       id: "al-rehab-choco-musk",
       type: "perfume",
       name: "Al-Rehab Choco Musk (Шоко Муск)",
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
-      priceEur: 10,
+      oldPriceEur: 10,
+      priceEur: 9,
       image: "images/choco-musk.jpg?v=3",
       shortNotes: "Млечен шоколад, бурбонска ванилия, канела и мек бял мускус",
       description:
@@ -56,7 +59,8 @@
       name: "Al-Rehab Musk Al Madinah (Муск Ал Медина)",
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
-      priceEur: 10,
+      oldPriceEur: 10,
+      priceEur: 9,
       image: "images/musk-al-madinah.jpg?v=3",
       shortNotes: "Чист медински мускус, благородно сандалово дърво и лека свежест",
       description:
@@ -73,7 +77,8 @@
       name: "Al-Rehab Zahrat Hawaii (Захрат Хавай)",
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
-      priceEur: 10,
+      oldPriceEur: 10,
+      priceEur: 9,
       image: "images/zahrat-hawaii.jpg?v=3",
       shortNotes: "Тропически кокос, сочен ананас, екзотични цветя и карамел",
       description:
@@ -90,7 +95,8 @@
       name: "Al-Rehab Diala (Диала)",
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
-      priceEur: 10,
+      oldPriceEur: 10,
+      priceEur: 9,
       image: "images/diala.jpg?v=3",
       shortNotes: "Нежни цветни листенца, пудрена ванилия и копринен розов мускус",
       description:
@@ -107,7 +113,8 @@
       name: "Al-Rehab Strovolos (Струволос)",
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
-      priceEur: 10,
+      oldPriceEur: 10,
+      priceEur: 9,
       image: "images/strovolos.jpg?v=3",
       shortNotes: "Свежи цитруси, ароматна лавандула, кедрово дърво и чист мускус",
       description:
@@ -124,7 +131,8 @@
       name: "Al-Rehab Diwan (Диван)",
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
-      priceEur: 10,
+      oldPriceEur: 10,
+      priceEur: 9,
       image: "images/diwan.jpg?v=3",
       shortNotes: "Топъл ориенталски мускус, фини подправки, кехлибар и дървесни нотки",
       description:
@@ -141,7 +149,8 @@
       name: "Al-Rehab Blue (Блу Ал-Рехаб)",
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
-      priceEur: 10,
+      oldPriceEur: 10,
+      priceEur: 9,
       image: "images/al-rehab-blue.jpg?v=3",
       shortNotes: "Хладна морска свежест, бергамот, амбър и чист мъжки мускус",
       description:
@@ -153,7 +162,7 @@
       },
     },
 
-    // ==================== 2. РЕАЛНИЯТ КИЛИМ НА МАГАЗИНА (15.00 €) ====================
+    // ==================== 2. РЕАЛНИЯТ КИЛИМ НА МАГАЗИНА (14.00 € от 15.00 €) ====================
     {
       id: "rug-cream-copper-gold",
       type: "rug",
@@ -161,7 +170,8 @@
       name: "Кадифен Килим (Сеждаде) с Противоплъзгаща Основа",
       subtitle: "Мек микроплюш / кадифе + противоплъзгащ гръб • ~ 70 × 110 см",
       badge: "Наличен • Противоплъзгащ гръб",
-      priceEur: 15,
+      oldPriceEur: 15,
+      priceEur: 14,
       image: "images/rug-real-main.jpg?v=3",
       detailImage: "images/rug-real-detail.jpg?v=3",
       backingImage: "images/rug-real-backing.jpg?v=3",
@@ -299,10 +309,18 @@
       const stockQty = normalizeStockQty(rawQty);
       const rawInStock = ov.inStock !== undefined ? ov.inStock : item.inStock !== false;
       const inStock = stockQty !== null ? stockQty > 0 && rawInStock !== false : rawInStock;
+      const effectivePrice = Number(ov.priceEur ?? item.priceEur);
+      const oldPriceEur = Number(
+        ov.oldPriceEur ??
+          (ov.priceEur !== undefined
+            ? Number(ov.priceEur) + PRODUCT_DISCOUNT_EUR
+            : item.oldPriceEur ?? effectivePrice + PRODUCT_DISCOUNT_EUR)
+      );
       merged.push({
         ...item,
         name: ov.name ?? item.name,
-        priceEur: ov.priceEur ?? item.priceEur,
+        priceEur: effectivePrice,
+        oldPriceEur,
         shortNotes: ov.shortNotes ?? item.shortNotes,
         badge: ov.badge ?? item.badge,
         stockQty,
@@ -312,6 +330,28 @@
     const perfumes = merged.filter((p) => p.type === "perfume");
     const rugs = merged.filter((p) => p.type === "rug");
     return [...perfumes, ...rugs];
+  }
+
+  function syncCartWithCatalog() {
+    const byId = new Map(getAllProducts().map((p) => [p.id, p]));
+    let changed = false;
+    state.cart = state.cart.map((item) => {
+      const live = byId.get(item.productId);
+      if (!live) return item;
+      if (item.priceEur !== live.priceEur || item.oldPriceEur !== live.oldPriceEur) {
+        changed = true;
+        return {
+          ...item,
+          name: live.name,
+          priceEur: live.priceEur,
+          oldPriceEur: live.oldPriceEur,
+        };
+      }
+      return item;
+    });
+    if (changed) {
+      saveJson(STORAGE_KEYS.CART, state.cart);
+    }
   }
 
   function toBgn(eur) {
@@ -362,12 +402,19 @@
       ? "alcohol-free"
       : "rug-badge";
     const badgeText = !inStock ? "Изчерпан в момента" : product.badge;
+    const hasDiscount = Number(product.oldPriceEur || 0) > Number(product.priceEur || 0);
+    const diffEur = hasDiscount ? Number(product.oldPriceEur) - Number(product.priceEur) : 0;
 
     return `
       <article class="product-card ${!inStock ? "is-out-of-stock" : ""}" data-product-card="${escapeHtml(product.id)}">
         <div class="product-media" data-action="quickview" data-id="${escapeHtml(product.id)}">
           <div class="product-badges">
             <span class="product-tag ${badgeClass}">${escapeHtml(badgeText)}</span>
+            ${
+              inStock && hasDiscount
+                ? `<span class="product-tag promo-discount-tag">−${formatEurMain(diffEur)} Промо</span>`
+                : ""
+            }
             ${
               stockMeta.lowTagText
                 ? `<span class="product-tag low-stock-tag">${escapeHtml(stockMeta.lowTagText)}</span>`
@@ -409,9 +456,17 @@
                 : ""
             }
             <div class="price-block">
-              <span class="price-eur-main">${formatEurMain(product.priceEur)}</span>
+              <div class="price-main-group">
+                ${
+                  hasDiscount
+                    ? `<span class="price-old-strike">${formatEurMain(product.oldPriceEur)}</span>`
+                    : ""
+                }
+                <span class="price-eur-main">${formatEurMain(product.priceEur)}</span>
+              </div>
               <span class="price-bgn-sub">${toBgn(product.priceEur)} лв.</span>
             </div>
+            <div class="bundle-hint-note">+ още −2.00 € за всеки следващ в количката</div>
             <div class="shipping-micro-note">+ доставка за сметка на купувача</div>
 
             <div class="card-actions">
@@ -440,6 +495,7 @@
   function buildFeaturedRugShowcaseHtml(rug) {
     const stockMeta = getStockDisplayMeta(rug);
     const inStock = stockMeta.inStock;
+    const hasDiscount = Number(rug.oldPriceEur || 0) > Number(rug.priceEur || 0);
     return `
       <article class="featured-rug-showcase" data-product-card="${escapeHtml(rug.id)}">
         <div class="rug-gallery-trio">
@@ -494,10 +550,20 @@
 
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;">
             <div>
+              ${
+                hasDiscount
+                  ? `<span style="font-size:17px;font-weight:600;color:var(--ink-muted);text-decoration:line-through;margin-right:8px;">${formatEurMain(
+                      rug.oldPriceEur
+                    )}</span>`
+                  : ""
+              }
               <span style="font-size:26px;font-weight:800;color:var(--ink-primary);">${formatEurMain(rug.priceEur)}</span>
               <span style="font-size:14px;font-weight:600;color:var(--ink-muted);margin-left:6px;">(${toBgn(rug.priceEur)} лв.)</span>
             </div>
             <span style="font-size:12px;color:var(--ink-muted);font-weight:600;">+ доставка за сметка на купувача</span>
+          </div>
+          <div style="font-size:12.5px;font-weight:700;color:var(--olive-success);margin-top:4px;">
+            🎁 −1.00 € промо намаление + още −2.00 € отстъпка при комбиниране с друг продукт в количката!
           </div>
 
           <div class="rug-showcase-actions">
@@ -602,14 +668,18 @@
         showToast(`В склада има общо ${stockQty} бр. от ${product.name} (вече са в количката).`);
         return false;
       }
-      if (existing) existing.qty = stockQty;
-      else {
+      if (existing) {
+        existing.qty = stockQty;
+        existing.priceEur = product.priceEur;
+        existing.oldPriceEur = product.oldPriceEur;
+      } else {
         state.cart.push({
           productId: product.id,
           name: product.name,
           subtitle: product.subtitle,
           image: product.image,
           priceEur: product.priceEur,
+          oldPriceEur: product.oldPriceEur,
           qty: stockQty,
         });
       }
@@ -621,6 +691,8 @@
 
     if (existing) {
       existing.qty += qty;
+      existing.priceEur = product.priceEur;
+      existing.oldPriceEur = product.oldPriceEur;
     } else {
       state.cart.push({
         productId: product.id,
@@ -628,13 +700,21 @@
         subtitle: product.subtitle,
         image: product.image,
         priceEur: product.priceEur,
+        oldPriceEur: product.oldPriceEur,
         qty,
       });
     }
 
     saveJson(STORAGE_KEYS.CART, state.cart);
     renderCart();
-    showToast(`Добавено в количката: ${product.name}`);
+    const totals = computeCartTotals();
+    if (totals.discountEur > 0) {
+      showToast(
+        `Добавено: ${product.name} (Отстъпка в количката: −${formatEurMain(totals.discountEur)}!)`
+      );
+    } else {
+      showToast(`Добавено в количката: ${product.name} (добавете още 1 за −2.00 € отстъпка!)`);
+    }
     return true;
   }
 
@@ -665,16 +745,57 @@
   }
 
   function computeCartTotals() {
-    const subtotalEur = state.cart.reduce((sum, item) => sum + item.priceEur * item.qty, 0);
-    const totalCount = state.cart.reduce((sum, item) => sum + item.qty, 0);
-    return { subtotalEur, totalCount };
+    const itemsSubtotalEur = Number(
+      state.cart.reduce((sum, item) => sum + Number(item.priceEur) * Number(item.qty), 0).toFixed(2)
+    );
+    const totalCount = state.cart.reduce((sum, item) => sum + Number(item.qty), 0);
+    const extraCount = Math.max(0, totalCount - 1);
+    const discountEur = Number(
+      Math.min(itemsSubtotalEur, extraCount * EXTRA_ITEM_CART_DISCOUNT_EUR).toFixed(2)
+    );
+    const subtotalEur = Number(Math.max(0, itemsSubtotalEur - discountEur).toFixed(2));
+    const productSavingsEur = Number(
+      state.cart
+        .reduce((sum, item) => {
+          const oldP = Number(item.oldPriceEur ?? Number(item.priceEur) + PRODUCT_DISCOUNT_EUR);
+          return sum + Math.max(0, oldP - Number(item.priceEur)) * Number(item.qty);
+        }, 0)
+        .toFixed(2)
+    );
+    const totalSavingsEur = Number((productSavingsEur + discountEur).toFixed(2));
+    return {
+      itemsSubtotalEur,
+      discountEur,
+      subtotalEur,
+      totalCount,
+      extraCount,
+      productSavingsEur,
+      totalSavingsEur,
+    };
   }
 
   function renderCart() {
+    syncCartWithCatalog();
     const totals = computeCartTotals();
 
     const badge = document.getElementById("cart-count-badge");
     if (badge) badge.textContent = String(totals.totalCount);
+
+    const promoBanner = document.getElementById("cart-promo-banner");
+    if (promoBanner) {
+      if (totals.totalCount === 0) {
+        promoBanner.classList.remove("is-active-discount");
+        promoBanner.innerHTML = `🎁 За всеки следващ (2-ри, 3-ти...) добавен продукт в количката получавате автоматично <strong>−2.00 € отстъпка</strong>!`;
+      } else if (totals.totalCount === 1) {
+        promoBanner.classList.remove("is-active-discount");
+        promoBanner.innerHTML = `🎁 Добавете още <strong>1 продукт</strong> в количката и вземете веднага <strong>−2.00 € допълнителна отстъпка</strong> (по −2.00 € за всеки следващ)!`;
+      } else {
+        promoBanner.classList.add("is-active-discount");
+        promoBanner.innerHTML = `✓ Активна отстъпка за допълнителни продукти: <strong>−${formatEurMain(
+          totals.discountEur
+        )}</strong> (${totals.extraCount} доп. × −2.00 €)! Добавете още за още −2.00 €.`;
+      }
+    }
 
     const container = document.getElementById("cart-items-container");
     const checkoutWrap = document.getElementById("cart-checkout-wrap");
@@ -685,7 +806,7 @@
       container.innerHTML = `
         <div class="cart-empty">
           <p style="font-family:var(--font-serif);font-size:24px;color:var(--ink-primary);margin:0 0 8px;">Количката Ви е празна</p>
-          <p style="font-size:13.5px;margin:0 0 20px;">Изберете муск парфюм за мазане (10 €) или килим (15 €) от каталога.</p>
+          <p style="font-size:13.5px;margin:0 0 20px;">Изберете муск парфюм за мазане (9 €) или килим (14 €) и вземете още −2 € за всеки следващ артикул!</p>
           <button type="button" class="btn-primary" id="empty-cart-browse-btn">Към продуктите</button>
         </div>
       `;
@@ -711,6 +832,7 @@
             const stockQty = prod ? normalizeStockQty(prod.stockQty) : null;
             const atLimit = stockQty !== null && item.qty >= stockQty;
             const overLimit = stockQty !== null && item.qty > stockQty;
+            const oldP = Number(item.oldPriceEur ?? Number(item.priceEur) + PRODUCT_DISCOUNT_EUR);
             const stockHint = overLimit
               ? `<div style="font-size:11px;font-weight:700;color:var(--crimson-error);margin-top:4px;">Налични само ${stockQty} бр.</div>`
               : atLimit && stockQty !== null
@@ -730,6 +852,13 @@
               ${stockHint}
             </div>
             <div class="cart-item-right">
+              ${
+                oldP > item.priceEur
+                  ? `<span style="font-size:11.5px;color:var(--ink-muted);text-decoration:line-through;">${formatEurMain(
+                      oldP * item.qty
+                    )}</span>`
+                  : ""
+              }
               <strong>${formatEurMain(item.priceEur * item.qty)}</strong>
               <span style="font-size:11.5px;color:var(--ink-muted);">${toBgn(item.priceEur * item.qty)} лв.</span>
               <button type="button" class="remove-item-btn" data-cart-rem="${escapeHtml(item.productId)}">Премахни</button>
@@ -741,8 +870,39 @@
       </div>
     `;
 
-    document.getElementById("subtotal-display").textContent = formatEurAndBgn(totals.subtotalEur);
+    const subLabel = document.getElementById("subtotal-row-label");
+    if (subLabel) {
+      subLabel.textContent =
+        totals.discountEur > 0
+          ? `Междинна сума (${totals.totalCount} бр.)`
+          : `Сума за продуктите (${totals.totalCount} бр.)`;
+    }
+    document.getElementById("subtotal-display").textContent = formatEurAndBgn(totals.itemsSubtotalEur);
+
+    const discRow = document.getElementById("multi-discount-row");
+    const discLabel = document.getElementById("multi-discount-label");
+    const discVal = document.getElementById("multi-discount-display");
+    if (discRow && discLabel && discVal) {
+      if (totals.discountEur > 0) {
+        discRow.style.display = "flex";
+        discLabel.textContent = `Отстъпка за доп. продукти (${totals.extraCount} × −2.00 €)`;
+        discVal.textContent = `−${formatEurAndBgn(totals.discountEur)}`;
+      } else {
+        discRow.style.display = "none";
+      }
+    }
+
     document.getElementById("grand-total-display").textContent = `${formatEurAndBgn(totals.subtotalEur)} + доставка`;
+
+    const savingsPill = document.getElementById("total-savings-pill");
+    if (savingsPill) {
+      if (totals.totalSavingsEur > 0) {
+        savingsPill.style.display = "block";
+        savingsPill.textContent = `Спестявате общо ${formatEurAndBgn(totals.totalSavingsEur)} от тази поръчка!`;
+      } else {
+        savingsPill.style.display = "none";
+      }
+    }
   }
 
   /* ==========================================================================
@@ -783,6 +943,7 @@
     const product = getAllProducts().find((p) => p.id === productId);
     if (!product) return;
     let activeImg = initialImg || product.image;
+    const hasDiscount = Number(product.oldPriceEur || 0) > Number(product.priceEur || 0);
 
     function renderQv() {
       const stockMeta = getStockDisplayMeta(product);
@@ -860,10 +1021,20 @@
                    </div>`
                 : ""
             }
-            <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px;">
+            <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:4px;flex-wrap:wrap;">
+              ${
+                hasDiscount
+                  ? `<span style="font-size:17px;color:var(--ink-muted);text-decoration:line-through;font-weight:600;">${formatEurMain(
+                      product.oldPriceEur
+                    )}</span>`
+                  : ""
+              }
               <span style="font-size:25px;font-weight:800;">${formatEurMain(product.priceEur)}</span>
               <span style="font-size:14px;color:var(--ink-muted);font-weight:600;">(${toBgn(product.priceEur)} лв.)</span>
             </div>
+            <p style="font-size:12.5px;font-weight:700;color:var(--olive-success);margin:0 0 4px;">
+              🎁 + още −2.00 € отстъпка за всеки следващ продукт в количката
+            </p>
             <p style="font-size:12px;color:var(--ink-muted);margin:0 0 14px;">
               + доставка с Еконт или Спиди за сметка на купувача (с включен Преглед)
             </p>
@@ -921,6 +1092,22 @@
     renderQv();
   }
 
+  function resolveOrderDiscountMeta(order) {
+    const items = order.items || [];
+    const itemsSubtotalEur = Number(
+      (
+        order.itemsSubtotalEur ??
+        items.reduce((s, i) => s + Number(i.priceEur || 0) * Number(i.qty || 1), 0)
+      ).toFixed(2)
+    );
+    const discountEur = Number(
+      (
+        order.discountEur ?? Math.max(0, itemsSubtotalEur - Number(order.subtotalEur || 0))
+      ).toFixed(2)
+    );
+    return { itemsSubtotalEur, discountEur };
+  }
+
   function buildOrderSummaryText(order) {
     const itemsLines = order.items
       .map(
@@ -928,6 +1115,7 @@
           `• ${i.name} x${i.qty} — ${formatEurMain(i.priceEur * i.qty)} (${toBgn(i.priceEur * i.qty)} лв.)`
       )
       .join("\n");
+    const discMeta = resolveOrderDiscountMeta(order);
     return [
       `НОВА ПОРЪЧКА ${order.orderNumber} — НУР ПАЗАР`,
       `Дата: ${order.createdAt}`,
@@ -936,7 +1124,10 @@
       order.customer.note ? `Бележка: ${order.customer.note}` : null,
       `---`,
       itemsLines,
-      `Сума за продуктите: ${formatEurAndBgn(order.subtotalEur)}`,
+      discMeta.discountEur > 0
+        ? `Отстъпка за доп. продукти (−2 € / бр.): −${formatEurAndBgn(discMeta.discountEur)}`
+        : null,
+      `Крайна сума за продуктите: ${formatEurAndBgn(order.subtotalEur)}`,
       `Доставка: За сметка на купувача (с опция Преглед)`,
     ]
       .filter(Boolean)
@@ -946,6 +1137,7 @@
   function openOrderReceiptModal(order) {
     const summaryText = buildOrderSummaryText(order);
     const waUrl = `https://wa.me/?text=${encodeURIComponent(summaryText)}`;
+    const discMeta = resolveOrderDiscountMeta(order);
 
     openCenterModal(`
       <button type="button" class="close-btn modal-close-floating" data-close-modal="1" aria-label="Затвори">✕</button>
@@ -973,6 +1165,14 @@
               </div>`
               )
               .join("")}
+            ${
+              discMeta.discountEur > 0
+                ? `<div style="display:flex;justify-content:space-between;color:var(--olive-success);font-weight:700;">
+                     <span>Отстъпка за доп. продукти (−2 € / бр.)</span>
+                     <strong>−${formatEurAndBgn(discMeta.discountEur)}</strong>
+                   </div>`
+                : ""
+            }
           </div>
           <div style="display:flex;justify-content:space-between;padding-top:10px;border-top:1px solid var(--line-subtle);font-size:15.5px;font-weight:800;">
             <span>Сума за продуктите (Наложен платеж):</span>
@@ -1457,6 +1657,8 @@
       let finalOrder = {
         ...orderPayload,
         createdAt: nowStr,
+        itemsSubtotalEur: totals.itemsSubtotalEur,
+        discountEur: totals.discountEur,
         subtotalEur: totals.subtotalEur,
         status: "new",
       };

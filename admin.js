@@ -14,7 +14,8 @@
       name: "Al-Rehab Choco Musk (Шоко Муск)",
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
-      priceEur: 10,
+      oldPriceEur: 10,
+      priceEur: 9,
       image: "images/choco-musk.jpg?v=3",
       shortNotes: "Млечен шоколад, бурбонска ванилия, канела и мек бял мускус",
     },
@@ -24,7 +25,8 @@
       name: "Al-Rehab Musk Al Madinah (Муск Ал Медина)",
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
-      priceEur: 10,
+      oldPriceEur: 10,
+      priceEur: 9,
       image: "images/musk-al-madinah.jpg?v=3",
       shortNotes: "Чист медински мускус, благородно сандалово дърво и лека свежест",
     },
@@ -34,7 +36,8 @@
       name: "Al-Rehab Zahrat Hawaii (Захрат Хавай)",
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
-      priceEur: 10,
+      oldPriceEur: 10,
+      priceEur: 9,
       image: "images/zahrat-hawaii.jpg?v=3",
       shortNotes: "Тропически кокос, сочен ананас, екзотични цветя и карамел",
     },
@@ -44,7 +47,8 @@
       name: "Al-Rehab Diala (Диала)",
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
-      priceEur: 10,
+      oldPriceEur: 10,
+      priceEur: 9,
       image: "images/diala.jpg?v=3",
       shortNotes: "Нежни цветни листенца, пудрена ванилия и копринен розов мускус",
     },
@@ -54,7 +58,8 @@
       name: "Al-Rehab Strovolos (Струволос)",
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
-      priceEur: 10,
+      oldPriceEur: 10,
+      priceEur: 9,
       image: "images/strovolos.jpg?v=3",
       shortNotes: "Свежи цитруси, ароматна лавандула, кедрово дърво и чист мускус",
     },
@@ -64,7 +69,8 @@
       name: "Al-Rehab Diwan (Диван)",
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
-      priceEur: 10,
+      oldPriceEur: 10,
+      priceEur: 9,
       image: "images/diwan.jpg?v=3",
       shortNotes: "Топъл ориенталски мускус, фини подправки, кехлибар и дървесни нотки",
     },
@@ -74,7 +80,8 @@
       name: "Al-Rehab Blue (Блу Ал-Рехаб)",
       subtitle: "6 ml рол-он шишенце • 0% Алкохол",
       badge: "0% Алкохол • 6 ml Рол-он",
-      priceEur: 10,
+      oldPriceEur: 10,
+      priceEur: 9,
       image: "images/al-rehab-blue.jpg?v=3",
       shortNotes: "Хладна морска свежест, бергамот, амбър и чист мъжки мускус",
     },
@@ -84,7 +91,8 @@
       name: "Кадифен Килим (Сеждаде) с Противоплъзгаща Основа",
       subtitle: "Мек микроплюш / кадифе + противоплъзгащ гръб • ~ 70 × 110 см",
       badge: "Наличен • Противоплъзгащ гръб",
-      priceEur: 15,
+      oldPriceEur: 15,
+      priceEur: 14,
       image: "images/rug-real-main.jpg?v=3",
       shortNotes: "Мек кремав микроплюш / кадифе, противоплъзгаща основа с точки и златисти ресни",
     },
@@ -784,8 +792,19 @@
     });
   }
 
+  function getOrderDiscountEur(order) {
+    if (order.discountEur !== undefined) return Number(order.discountEur || 0);
+    const itemsSum = (order.items || []).reduce(
+      (s, i) => s + Number(i.priceEur || 0) * Number(i.qty || 1),
+      0
+    );
+    const diff = Number((itemsSum - Number(order.subtotalEur || 0)).toFixed(2));
+    return diff > 0 ? diff : 0;
+  }
+
   function buildCourierCopyBlock(order) {
     const cust = order.customer || {};
+    const discEur = getOrderDiscountEur(order);
     const itemsDesc = (order.items || [])
       .map((i) => `${i.name} x${i.qty}`)
       .join(", ");
@@ -797,6 +816,7 @@
       `Град / Село: ${cust.city || ""}`,
       `Офис / Точен адрес: ${cust.office || ""}`,
       cust.note ? `Бележка от клиента: ${cust.note}` : null,
+      discEur > 0 ? `Пакетна отстъпка (−2 € / доп. бр.): −${formatEurBgn(discEur)}` : null,
       `Наложен платеж: ${formatEurBgn(order.subtotalEur)} + доставка за сметка на купувача`,
       `Опция: Преглед преди плащане`,
       `Съдържание: ${itemsDesc}`,
@@ -852,6 +872,7 @@
         const st = order.status || "new";
         const meta = STATUS_META[st] || STATUS_META.new;
         const cust = order.customer || {};
+        const discEur = getOrderDiscountEur(order);
         const waDigits = normalizeBgPhoneForWa(cust.phone);
         const waMsg = encodeURIComponent(
           `Здравейте, ${cust.name}! Свързваме се от НУР ПАЗАР относно Вашата поръчка ${order.orderNumber} на стойност ${formatEurBgn(
@@ -955,6 +976,14 @@
                   `
                     )
                     .join("")}
+                  ${
+                    discEur > 0
+                      ? `<div class="order-item-row-mini" style="color:var(--olive-success);font-weight:700;">
+                           <span>Отстъпка (−2 € / доп. бр.)</span>
+                           <strong style="white-space:nowrap;">−${formatEur(discEur)}</strong>
+                         </div>`
+                      : ""
+                  }
                 </div>
               </div>
 
@@ -1553,6 +1582,7 @@
     const cust = order.customer || {};
     const slip = document.getElementById("printable-slip-area");
     if (!slip) return;
+    const discountEur = getOrderDiscountEur(order);
 
     slip.innerHTML = `
       <div style="border-bottom:2px solid #000;padding-bottom:12px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:flex-end;">
@@ -1596,6 +1626,16 @@
           `
             )
             .join("")}
+          ${
+            discountEur > 0
+              ? `
+            <tr style="border-bottom:1px solid #000;font-weight:700;">
+              <td colspan="3" style="padding:8px 4px;text-align:right;">Отстъпка за повече продукти (−2 € за всеки следващ):</td>
+              <td style="padding:8px 4px;text-align:right;">−${formatEurBgn(discountEur)}</td>
+            </tr>
+          `
+              : ""
+          }
         </tbody>
       </table>
 
@@ -1642,7 +1682,7 @@
           </div>
 
           <div>
-            <label class="field-label">Избери количества артикули *</label>
+            <label class="field-label">Избери количества артикули * (автоматично −2 € за всеки следващ бр.)</label>
             <div style="max-height:220px;overflow-y:auto;border:1px solid var(--line-subtle);border-radius:6px;padding:8px 12px;background:var(--bg-alabaster);display:grid;gap:8px;">
               ${catalog
                 .map((p, idx) => {
@@ -1756,8 +1796,8 @@
               name: "Al-Rehab Choco Musk (Шоко Муск)",
               subtitle: "6 ml рол-он шишенце • 0% Алкохол",
               image: "images/choco-musk.jpg?v=3",
-              priceEur: 10,
-              qty: 1,
+              priceEur: 9,
+              qty: 2,
             },
           ],
         },
@@ -1811,13 +1851,13 @@
             <div>
               <label class="field-label" for="np-type">Категория</label>
               <select id="np-type" class="form-select">
-                <option value="perfume">Муск парфюм за мазане (10 €)</option>
-                <option value="rug">Кадифен килим (15 €)</option>
+                <option value="perfume">Муск парфюм за мазане (9 €)</option>
+                <option value="rug">Кадифен килим (14 €)</option>
               </select>
             </div>
             <div>
               <label class="field-label" for="np-price">Цена в евро (€) *</label>
-              <input type="number" id="np-price" class="form-input" value="10" min="1" step="0.5" required />
+              <input type="number" id="np-price" class="form-input" value="9" min="1" step="0.5" required />
             </div>
           </div>
 
@@ -1868,7 +1908,7 @@
     const typeSel = document.getElementById("np-type");
     const priceInp = document.getElementById("np-price");
     typeSel?.addEventListener("change", () => {
-      if (priceInp) priceInp.value = typeSel.value === "rug" ? "15" : "10";
+      if (priceInp) priceInp.value = typeSel.value === "rug" ? "14" : "9";
     });
 
     document.getElementById("admin-new-prod-form")?.addEventListener("submit", async (e) => {
@@ -1887,7 +1927,7 @@
       try {
         const res = await window.NurCloud.adminSaveProduct({
           type: document.getElementById("np-type").value,
-          priceEur: Number(document.getElementById("np-price").value) || 10,
+          priceEur: Number(document.getElementById("np-price").value) || 9,
           name: document.getElementById("np-name").value.trim(),
           shortNotes: document.getElementById("np-notes").value.trim(),
           image,
@@ -2814,15 +2854,15 @@
   let adPollTimer = null;
 
   const CAMPAIGN_LABELS_BG = {
-    musk_collection: "💧 Колекция Безалкохолни Муск Парфюми Al-Rehab (10 €)",
-    choco_madinah: "🍫 Choco Musk & Musk Al Madinah (10 €)",
-    velvet_rug: "🕌 Кадифен Килим ~70×110 см (15 €)",
-    gift_combo: "🎁 Подаръчен Комплект Килим + Муск (25 €)",
-    choco_musk_solo: "🍫 Al-Rehab Choco Musk (10 €)",
-    musk_al_madinah_solo: "🌿 Al-Rehab Musk Al Madinah (10 €)",
-    zahrat_hawaii_solo: "🌴 Al-Rehab Zahrat Hawaii (10 €)",
-    strovolos_blue_fresh: "🌊 Strovolos & Al-Rehab Blue (10 €)",
-    diwan_diala_oriental: "✨ Diwan & Diala Ориенталска Класика (10 €)",
+    musk_collection: "💧 Колекция Безалкохолни Муск Парфюми Al-Rehab (9 €)",
+    choco_madinah: "🍫 Choco Musk & Musk Al Madinah (9 €)",
+    velvet_rug: "🕌 Кадифен Килим ~70×110 см (14 €)",
+    gift_combo: "🎁 Подаръчен Комплект Килим + Муск (21 € с −2 € отстъпка)",
+    choco_musk_solo: "🍫 Al-Rehab Choco Musk (9 €)",
+    musk_al_madinah_solo: "🌿 Al-Rehab Musk Al Madinah (9 €)",
+    zahrat_hawaii_solo: "🌴 Al-Rehab Zahrat Hawaii (9 €)",
+    strovolos_blue_fresh: "🌊 Strovolos & Al-Rehab Blue (9 €)",
+    diwan_diala_oriental: "✨ Diwan & Diala Ориенталска Класика (9 €)",
   };
 
   async function getUnlockedAdRenderToken() {
@@ -3251,7 +3291,7 @@
       if (captionEl) {
         captionEl.value =
           bundle.captionText ||
-          "Натурални безалкохолни муск парфюми Al-Rehab (10 €) и кадифени килими (15 €) в Нур Пазар — nurpazar.com";
+          "Натурални безалкохолни муск парфюми Al-Rehab (9 €) и кадифени килими (14 €) в Нур Пазар — nurpazar.com";
       }
       if (dlLink) {
         dlLink.href = bundle.mp4Url;
@@ -3424,7 +3464,7 @@
 
     document.getElementById("np-ad-copy-bio-btn")?.addEventListener("click", async () => {
       const bio =
-        "Напомняния от Коран и Сунна | Магазин Нур Пазар (безалкохолен муск 10 € & килими 15 €): nurpazar.com/?ref=tiktok";
+        "Напомняния от Коран и Сунна | Магазин Нур Пазар (безалкохолен муск 9 € & килими 14 € • −2 € за всеки следващ бр.): nurpazar.com/?ref=tiktok";
       await copyTextWithFallback(bio);
       showToast("📋 Копиран честен текст за TikTok Био!");
     });
