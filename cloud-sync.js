@@ -822,6 +822,18 @@
       }
     }
 
+    const resolvedTraffic =
+      payload.traffic && typeof payload.traffic === "object" && payload.traffic.src
+        ? {
+            src: String(payload.traffic.src || "").trim().slice(0, 48),
+            ref: String(payload.traffic.ref || "").trim().slice(0, 96),
+            campaign: String(payload.traffic.campaign || "").trim().slice(0, 64),
+            productHint: String(payload.traffic.productHint || "").trim().slice(0, 64),
+          }
+        : source === "storefront"
+        ? getOrCaptureTrafficAttribution()
+        : { src: "Админ (Ръчна)", ref: "Ръчно въведена", campaign: "", productHint: "" };
+
     const orderObj = {
       id: `ord_${Date.now()}_${randomHex(3)}`,
       orderNumber,
@@ -851,6 +863,7 @@
       subtotalBgn: Number((subtotalEur * BGN_PER_EUR).toFixed(2)),
       stockDeductedMap,
       source,
+      traffic: resolvedTraffic,
     };
 
     const envelope = await encryptEventEnvelope({
@@ -1076,6 +1089,12 @@
      Admin State Replay & Mutations
      ========================================================================== */
 
+  function isTikTokOrder(order) {
+    const src = String(order?.traffic?.src || order?.source || "").toLowerCase();
+    const ref = String(order?.traffic?.ref || "").toLowerCase();
+    return src.includes("tiktok") || src === "tt" || ref.includes("tiktok");
+  }
+
   function computeStats(orders) {
     const todayPrefix = sofiaTodayPrefix();
     const stats = {
@@ -1088,11 +1107,19 @@
       todayCount: 0,
       activeRevenueEur: 0,
       activeRevenueBgn: 0,
+      tiktokOrdersCount: 0,
+      tiktokActiveOrdersCount: 0,
+      tiktokRevenueEur: 0,
+      tiktokRevenueBgn: 0,
     };
 
     for (const o of orders) {
       const st = o.status || "new";
       const amt = Number(o.subtotalEur || 0);
+      const fromTikTok = isTikTokOrder(o);
+      if (fromTikTok) {
+        stats.tiktokOrdersCount++;
+      }
       if (todayPrefix && String(o.createdAt || "").startsWith(todayPrefix)) {
         stats.todayCount++;
       }
@@ -1104,11 +1131,17 @@
 
       if (st !== "cancelled") {
         stats.activeRevenueEur += amt;
+        if (fromTikTok) {
+          stats.tiktokActiveOrdersCount++;
+          stats.tiktokRevenueEur += amt;
+        }
       }
     }
 
     stats.activeRevenueEur = Number(stats.activeRevenueEur.toFixed(2));
     stats.activeRevenueBgn = Number((stats.activeRevenueEur * BGN_PER_EUR).toFixed(2));
+    stats.tiktokRevenueEur = Number(stats.tiktokRevenueEur.toFixed(2));
+    stats.tiktokRevenueBgn = Number((stats.tiktokRevenueEur * BGN_PER_EUR).toFixed(2));
     return stats;
   }
 
@@ -1840,10 +1873,13 @@
     return { dev, os, br };
   }
 
+  const SESSION_TRAFFIC_ATTR_KEY = "nur_session_traffic_attr_v1";
+
   function detectTrafficSource(referrerStr, searchStr, uaRaw) {
     const ua = String(uaRaw || "");
     let utmSource = "";
     let utmCampaign = "";
+    let productHint = "";
     let hasTtclid = false;
     let hasFbclid = false;
     let hasGclid = false;
@@ -1851,8 +1887,9 @@
 
     try {
       const params = new URLSearchParams(searchStr || "");
-      utmSource = (params.get("utm_source") || params.get("ref") || "").trim();
-      utmCampaign = (params.get("utm_campaign") || "").trim();
+      utmSource = (params.get("utm_source") || params.get("ref") || params.get("src") || "").trim();
+      utmCampaign = (params.get("utm_campaign") || params.get("campaign") || params.get("v") || "").trim();
+      productHint = (params.get("product") || params.get("p") || "").trim();
       hasTtclid = params.has("ttclid");
       hasFbclid = params.has("fbclid");
       hasGclid = params.has("gclid");
@@ -1861,33 +1898,40 @@
       // ignore
     }
 
+    const withMeta = (src, ref) => ({
+      src,
+      ref,
+      campaign: utmCampaign,
+      productHint,
+    });
+
     const lowUtm = utmSource.toLowerCase();
     if (hasTtclid || lowUtm.includes("tiktok") || lowUtm === "tt") {
-      return { src: "TikTok", ref: utmCampaign ? `Кампания: ${utmCampaign}` : "tiktok.com" };
+      return withMeta("TikTok", utmCampaign ? `Кампания: ${utmCampaign}` : "tiktok.com");
     }
     if (hasIgshid || lowUtm.includes("instagram") || lowUtm === "ig") {
-      return { src: "Instagram", ref: utmCampaign ? `Кампания: ${utmCampaign}` : "instagram.com" };
+      return withMeta("Instagram", utmCampaign ? `Кампания: ${utmCampaign}` : "instagram.com");
     }
     if (lowUtm.includes("facebook") || lowUtm === "fb") {
-      return { src: "Facebook", ref: utmCampaign ? `Кампания: ${utmCampaign}` : "facebook.com" };
+      return withMeta("Facebook", utmCampaign ? `Кампания: ${utmCampaign}` : "facebook.com");
     }
     if (hasGclid || lowUtm.includes("google")) {
-      return { src: "Google", ref: utmCampaign ? `Кампания: ${utmCampaign}` : "google.com" };
+      return withMeta("Google", utmCampaign ? `Кампания: ${utmCampaign}` : "google.com");
     }
     if (lowUtm.includes("youtube") || lowUtm === "yt") {
-      return { src: "YouTube", ref: utmCampaign || "youtube.com" };
+      return withMeta("YouTube", utmCampaign || "youtube.com");
     }
     if (lowUtm.includes("viber")) {
-      return { src: "Viber", ref: utmCampaign || "Viber" };
+      return withMeta("Viber", utmCampaign || "Viber");
     }
     if (lowUtm.includes("whatsapp") || lowUtm === "wa") {
-      return { src: "WhatsApp", ref: utmCampaign || "WhatsApp" };
+      return withMeta("WhatsApp", utmCampaign || "WhatsApp");
     }
     if (lowUtm.includes("telegram") || lowUtm === "tg") {
-      return { src: "Telegram", ref: utmCampaign || "Telegram" };
+      return withMeta("Telegram", utmCampaign || "Telegram");
     }
     if (utmSource) {
-      return { src: utmSource, ref: utmCampaign || utmSource };
+      return withMeta(utmSource, utmCampaign || utmSource);
     }
 
     let refHost = "";
@@ -1906,36 +1950,82 @@
       .toLowerCase();
 
     if (refHost && refHost !== ownHost && refHost !== "nurpazar.com") {
-      if (refHost.includes("tiktok.")) return { src: "TikTok", ref: refHost };
-      if (refHost.includes("instagram.")) return { src: "Instagram", ref: refHost };
+      if (refHost.includes("tiktok."))
+        return withMeta("TikTok", utmCampaign ? `Кампания: ${utmCampaign}` : refHost);
+      if (refHost.includes("instagram.")) return withMeta("Instagram", refHost);
       if (refHost.includes("facebook.") || refHost.includes("fb.com") || refHost.includes("m.facebook"))
-        return { src: "Facebook", ref: refHost };
-      if (refHost.includes("google.")) return { src: "Google", ref: refHost };
+        return withMeta("Facebook", refHost);
+      if (refHost.includes("google.")) return withMeta("Google", refHost);
       if (refHost.includes("youtube.") || refHost === "youtu.be")
-        return { src: "YouTube", ref: refHost };
-      if (refHost.includes("bing.")) return { src: "Bing", ref: refHost };
+        return withMeta("YouTube", refHost);
+      if (refHost.includes("bing.")) return withMeta("Bing", refHost);
       if (refHost.includes("t.co") || refHost.includes("twitter.") || refHost.includes("x.com"))
-        return { src: "X / Twitter", ref: refHost };
+        return withMeta("X / Twitter", refHost);
       if (refHost.includes("t.me") || refHost.includes("telegram."))
-        return { src: "Telegram", ref: refHost };
-      return { src: refHost, ref: refHost };
+        return withMeta("Telegram", refHost);
+      return withMeta(refHost, refHost);
     }
 
     // Fallback to In-App WebView User-Agent when social apps strip document.referrer
-    if (/BytedanceWebview|musical_ly|TikTok/i.test(ua)) {
-      return { src: "TikTok", ref: "TikTok приложение" };
+    if (/BytedanceWebview|musical_ly|TikTok|\btrill\b/i.test(ua)) {
+      return withMeta("TikTok", utmCampaign ? `Кампания: ${utmCampaign}` : "TikTok приложение");
     }
     if (/Instagram/i.test(ua)) {
-      return { src: "Instagram", ref: "Instagram приложение" };
+      return withMeta("Instagram", "Instagram приложение");
     }
     if (hasFbclid || /FBAN|FBAV|FB_IAB/i.test(ua)) {
-      return { src: "Facebook", ref: "Facebook приложение" };
+      return withMeta("Facebook", "Facebook приложение");
     }
     if (/Viber/i.test(ua)) {
-      return { src: "Viber", ref: "Viber приложение" };
+      return withMeta("Viber", "Viber приложение");
     }
 
-    return { src: "Директно", ref: "Директно отваряне" };
+    return withMeta("Директно", "Директно отваряне");
+  }
+
+  function getOrCaptureTrafficAttribution() {
+    const loc = global.location;
+    const ua = (global.navigator && global.navigator.userAgent) || "";
+    const detected = detectTrafficSource(
+      global.document ? global.document.referrer : "",
+      loc ? loc.search : "",
+      ua
+    );
+
+    let saved = null;
+    try {
+      if (global.sessionStorage) {
+        const raw = global.sessionStorage.getItem(SESSION_TRAFFIC_ATTR_KEY);
+        if (raw) saved = JSON.parse(raw);
+      }
+    } catch {
+      // ignore
+    }
+
+    const hasExplicitNewSource =
+      detected.src !== "Директно" || Boolean(detected.campaign) || Boolean(detected.productHint);
+
+    if (hasExplicitNewSource || !saved || !saved.src) {
+      const nextAttr = {
+        src: detected.src || (saved && saved.src) || "Директно",
+        ref:
+          detected.src !== "Директно"
+            ? detected.ref
+            : (saved && saved.ref) || detected.ref || "Директно отваряне",
+        campaign: detected.campaign || (saved && saved.campaign) || "",
+        productHint: detected.productHint || (saved && saved.productHint) || "",
+      };
+      try {
+        if (global.sessionStorage) {
+          global.sessionStorage.setItem(SESSION_TRAFFIC_ATTR_KEY, JSON.stringify(nextAttr));
+        }
+      } catch {
+        // ignore
+      }
+      return nextAttr;
+    }
+
+    return saved;
   }
 
   async function fetchJsonWithTimeoutCookieless(url, timeoutMs = 2400) {
@@ -2288,11 +2378,7 @@
     try {
       const nowMs = Date.now();
       const tParts = sofiaDateParts(nowMs);
-      const { src, ref } = detectTrafficSource(
-        global.document ? global.document.referrer : "",
-        loc ? loc.search : "",
-        ua
-      );
+      const { src, ref } = getOrCaptureTrafficAttribution();
       const pg = describeVisitedPage(loc);
       const prof = await computeCurrentDeviceProfile();
 
@@ -2897,6 +2983,8 @@
     createCustomerOrder,
     checkOrderStatuses,
     trackStorefrontVisit,
+    getOrCaptureTrafficAttribution,
+    isTikTokOrder,
     computeCurrentDeviceProfile,
     isLocalOwnerDeviceBlocked,
     setLocalOwnerDeviceBlocked,

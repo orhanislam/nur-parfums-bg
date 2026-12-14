@@ -571,6 +571,15 @@
     renderCatalogAdmin();
   }
 
+  function isOrderFromTikTok(order) {
+    if (window.NurCloud?.isTikTokOrder) {
+      return window.NurCloud.isTikTokOrder(order);
+    }
+    const src = String(order?.traffic?.src || order?.source || "").toLowerCase();
+    const ref = String(order?.traffic?.ref || "").toLowerCase();
+    return src.includes("tiktok") || src === "tt" || ref.includes("tiktok");
+  }
+
   function renderKpis() {
     const s = state.stats;
     document.getElementById("kpi-new-count").textContent = String(s.newCount || 0);
@@ -585,6 +594,30 @@
     document.getElementById("kpi-revenue-bgn").textContent = `${toBgn(
       s.activeRevenueEur || 0
     )} лв. + доставка от купувача`;
+
+    const ttVisitsCount = Array.isArray(state.visits)
+      ? state.visits.filter((v) => String(v.src || "").toLowerCase().includes("tiktok")).length
+      : 0;
+    let ttOrders = typeof s.tiktokOrdersCount === "number" ? s.tiktokOrdersCount : 0;
+    let ttRevEur = typeof s.tiktokRevenueEur === "number" ? s.tiktokRevenueEur : 0;
+    if (typeof s.tiktokOrdersCount !== "number") {
+      ttOrders = 0;
+      ttRevEur = 0;
+      for (const o of state.orders) {
+        if (isOrderFromTikTok(o)) {
+          ttOrders++;
+          if ((o.status || "new") !== "cancelled") {
+            ttRevEur += Number(o.subtotalEur || 0);
+          }
+        }
+      }
+    }
+    const ttVisEl = document.getElementById("tt-kpi-visits");
+    const ttOrdEl = document.getElementById("tt-kpi-orders");
+    const ttRevEl = document.getElementById("tt-kpi-revenue");
+    if (ttVisEl) ttVisEl.textContent = String(ttVisitsCount);
+    if (ttOrdEl) ttOrdEl.textContent = String(ttOrders);
+    if (ttRevEl) ttRevEl.textContent = `${formatEur(ttRevEur)} (${toBgn(ttRevEur)} лв.)`;
   }
 
   function renderStatusFilterPills() {
@@ -595,10 +628,12 @@
       shipped: 0,
       delivered: 0,
       cancelled: 0,
+      tiktok: 0,
     };
     for (const o of state.orders) {
       const st = o.status || "new";
       if (counts[st] !== undefined) counts[st]++;
+      if (isOrderFromTikTok(o)) counts.tiktok++;
     }
     const labels = {
       all: "Всички",
@@ -607,12 +642,13 @@
       shipped: "Изпратени",
       delivered: "Доставени",
       cancelled: "Отказани",
+      tiktok: "📱 От TikTok",
     };
 
     document.querySelectorAll("[data-status-filter]").forEach((btn) => {
       const key = btn.getAttribute("data-status-filter");
       btn.classList.toggle("is-active", key === state.statusFilter);
-      btn.textContent = `${labels[key]} (${counts[key] ?? 0})`;
+      btn.textContent = `${labels[key] || key} (${counts[key] ?? 0})`;
     });
   }
 
@@ -622,12 +658,17 @@
 
     return state.orders.filter((o) => {
       const st = o.status || "new";
-      if (state.statusFilter !== "all" && st !== state.statusFilter) return false;
+      if (state.statusFilter === "tiktok") {
+        if (!isOrderFromTikTok(o)) return false;
+      } else if (state.statusFilter !== "all" && st !== state.statusFilter) {
+        return false;
+      }
       if (!q) return true;
 
       const cust = o.customer || {};
+      const tr = o.traffic || {};
       const itemsText = (o.items || []).map((i) => i.name).join(" ");
-      const hay = `${o.orderNumber} ${cust.name} ${cust.phone} ${cust.city} ${cust.office} ${cust.note} ${o.trackingNumber || ""} ${o.adminNote || ""} ${itemsText}`.toLowerCase();
+      const hay = `${o.orderNumber} ${cust.name} ${cust.phone} ${cust.city} ${cust.office} ${cust.note} ${o.trackingNumber || ""} ${o.adminNote || ""} ${tr.src || ""} ${tr.ref || ""} ${tr.campaign || ""} ${itemsText}`.toLowerCase();
       if (hay.includes(q)) return true;
 
       if (qDigits.length >= 3) {
@@ -718,6 +759,18 @@
             )}</span>`
           : "";
 
+        const tr = order.traffic || {};
+        const trSrc = String(tr.src || "").trim();
+        const trCls = getSourceBadgeCls(trSrc);
+        const isTt = isOrderFromTikTok(order);
+        const trafficBadge = trSrc
+          ? `<span class="vis-src-pill ${trCls}" title="${escapeHtml(tr.ref || trSrc)}">${
+              isTt ? "📱 " : ""
+            }${escapeHtml(trSrc)}${
+              tr.campaign ? ` • ${escapeHtml(tr.campaign)}` : ""
+            }</span>`
+          : "";
+
         return `
           <article class="order-ledger-card" data-order-id="${escapeHtml(order.id)}">
             <div class="order-ledger-head">
@@ -725,6 +778,7 @@
                 <span class="order-num-title">${escapeHtml(order.orderNumber)}</span>
                 <span class="status-pill ${meta.cls}">${escapeHtml(meta.label)}</span>
                 <span class="order-timestamp">${escapeHtml(order.createdAt)}</span>
+                ${trafficBadge}
                 ${trackingBadge}
               </div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -1862,6 +1916,8 @@
       "Номер поръчка",
       "Дата",
       "Статус",
+      "Източник",
+      "Кампания",
       "Клиент",
       "Телефон",
       "Доставка",
@@ -1881,11 +1937,14 @@
       headers.map(csvEscape).join(","),
       ...rows.map((o) => {
         const cust = o.customer || {};
+        const tr = o.traffic || {};
         const itemsStr = (o.items || []).map((i) => `${i.name} x${i.qty}`).join("; ");
         return [
           o.orderNumber,
           o.createdAt,
           (STATUS_META[o.status] || STATUS_META.new).label,
+          tr.src || (isOrderFromTikTok(o) ? "TikTok" : "Директно"),
+          tr.campaign || "",
           cust.name,
           cust.phone,
           o.deliveryLabel,
@@ -2133,6 +2192,7 @@
   }
 
   function renderVisitorsDashboard() {
+    renderKpis();
     const a = state.visitorAnalytics;
     const todayEl = document.getElementById("vis-kpi-today");
     if (!todayEl) return;
@@ -2811,6 +2871,26 @@
 
     document.getElementById("export-csv-btn")?.addEventListener("click", exportOrdersCsv);
     document.getElementById("new-manual-order-btn")?.addEventListener("click", openManualOrderModal);
+
+    document.getElementById("tiktok-sales-bridge-card")?.addEventListener("click", (e) => {
+      const linkBtn = e.target.closest("[data-copy-tt-link]");
+      if (linkBtn) {
+        const url = linkBtn.getAttribute("data-copy-tt-link") || "";
+        if (url) {
+          navigator.clipboard?.writeText(url);
+          showToast(`Копиран проследяващ TikTok линк: ${url}`);
+        }
+        return;
+      }
+      const bioBtn = e.target.closest("[data-copy-tt-bio]");
+      if (bioBtn) {
+        const bioTxt = bioBtn.getAttribute("data-copy-tt-bio") || "";
+        if (bioTxt) {
+          navigator.clipboard?.writeText(bioTxt);
+          showToast("Копиран честен текст за TikTok Био (Салафи Халал Вариант 2)!");
+        }
+      }
+    });
 
     document.getElementById("order-status-filters")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-status-filter]");

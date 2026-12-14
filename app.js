@@ -1445,6 +1445,7 @@
             : "До личен адрес",
         customer: { name, phone, city, office, note },
         items: [...state.cart],
+        traffic: window.NurCloud?.getOrCaptureTrafficAttribution?.() || undefined,
       };
 
       isSubmittingOrder = true;
@@ -1494,6 +1495,68 @@
     document.getElementById("footer-orders-btn")?.addEventListener("click", openCustomerOrdersModal);
   }
 
+  function resolveProductFromDeepLink(rawParam) {
+    const slug = String(rawParam || "").trim().toLowerCase();
+    if (!slug) return null;
+    const all = getAllProducts();
+    const exact = all.find((p) => p.id.toLowerCase() === slug);
+    if (exact) return exact;
+
+    const aliasMap = {
+      choco: "al-rehab-choco-musk",
+      "choco-musk": "al-rehab-choco-musk",
+      madinah: "al-rehab-musk-al-madinah",
+      "musk-al-madinah": "al-rehab-musk-al-madinah",
+      hawaii: "al-rehab-zahrat-hawaii",
+      "zahrat-hawaii": "al-rehab-zahrat-hawaii",
+      diala: "al-rehab-diala",
+      strovolos: "al-rehab-strovolos",
+      diwan: "al-rehab-diwan",
+      blue: "al-rehab-blue",
+      rug: "rug-cream-copper-gold",
+      kilim: "rug-cream-copper-gold",
+      sejdade: "rug-cream-copper-gold",
+    };
+    const mappedId = aliasMap[slug];
+    if (mappedId) {
+      return all.find((p) => p.id === mappedId) || null;
+    }
+    return all.find((p) => p.id.toLowerCase().includes(slug)) || null;
+  }
+
+  function handleStorefrontDeepLink() {
+    try {
+      window.NurCloud?.getOrCaptureTrafficAttribution?.();
+      const params = new URLSearchParams(window.location.search || "");
+      const pRaw = (params.get("product") || params.get("p") || "").trim().toLowerCase();
+      if (!pRaw) return;
+
+      if (pRaw === "perfumes" || pRaw === "musk") {
+        setTimeout(() => {
+          document.getElementById("perfumes-section")?.scrollIntoView({ behavior: "smooth" });
+        }, 120);
+        return;
+      }
+      if (pRaw === "rugs") {
+        setTimeout(() => {
+          document.getElementById("rugs-section")?.scrollIntoView({ behavior: "smooth" });
+        }, 120);
+        return;
+      }
+
+      const matched = resolveProductFromDeepLink(pRaw);
+      if (matched) {
+        setTimeout(() => {
+          const secId = matched.type === "rug" ? "rugs-section" : "perfumes-section";
+          document.getElementById(secId)?.scrollIntoView({ behavior: "smooth" });
+          openQuickView(matched.id);
+        }, 160);
+      }
+    } catch {
+      // non-blocking
+    }
+  }
+
   function triggerCookielessVisitLog() {
     const run = () => {
       try {
@@ -1513,6 +1576,7 @@
   renderCatalog();
   renderCart();
   initEvents();
+  handleStorefrontDeepLink();
   fetchLiveCatalog();
   flushUnsyncedOrders();
   triggerCookielessVisitLog();

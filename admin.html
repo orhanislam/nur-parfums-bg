@@ -173,6 +173,40 @@
             </div>
           </div>
 
+          <!-- TikTok Sales Attribution & Salafi Halal Bio Links Card -->
+          <div class="admin-panel-card" id="tiktok-sales-bridge-card" style="margin-bottom:16px;padding:15px 18px;border-left:3px solid #c59b5f;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:3px;">
+                  <span class="vis-src-pill src-tiktok">📱 TikTok Връзка</span>
+                  <span style="font-size:12px;font-weight:700;color:var(--ink-secondary);">
+                    Салафи Халал Вариант 2 (Отделно от Да'уа видеата • 100% Без Cookies)
+                  </span>
+                </div>
+                <div style="font-size:13.5px;color:var(--ink-primary);" id="tiktok-bridge-metrics-line">
+                  Гледания от TikTok: <strong id="tt-kpi-visits">0</strong> •
+                  Поръчки от TikTok: <strong id="tt-kpi-orders">0</strong> •
+                  Оборот от TikTok: <strong id="tt-kpi-revenue">0.00 € (0.00 лв.)</strong>
+                </div>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                <button type="button" class="micro-action-btn" data-copy-tt-link="https://nurpazar.com/?ref=tiktok" style="font-weight:700;">
+                  🔗 Копирай Био Линк
+                </button>
+                <button type="button" class="micro-action-btn" data-copy-tt-link="https://nurpazar.com/?ref=tiktok&amp;utm_campaign=musk_story&amp;p=perfumes">
+                  💧 Линк Муск (10 €)
+                </button>
+                <button type="button" class="micro-action-btn" data-copy-tt-link="https://nurpazar.com/?ref=tiktok&amp;utm_campaign=rug_story&amp;p=rug">
+                  🕌 Линк Килим (15 €)
+                </button>
+                <button type="button" class="micro-action-btn" data-copy-tt-bio="Напомняния от Коран и Сунна | Магазин Нур Пазар (безалкохолен муск 10 € &amp; килими 15 €): nurpazar.com/?ref=tiktok">
+                  📋 Текст за TikTok Био
+                </button>
+              </div>
+            </div>
+          </div>
+
           <!-- Filter & Search Bar -->
           <div class="admin-controls-bar">
             <div class="admin-filter-pills" id="order-status-filters">
@@ -182,6 +216,7 @@
               <button type="button" class="filter-pill-btn" data-status-filter="shipped">Изпратени</button>
               <button type="button" class="filter-pill-btn" data-status-filter="delivered">Доставени</button>
               <button type="button" class="filter-pill-btn" data-status-filter="cancelled">Отказани</button>
+              <button type="button" class="filter-pill-btn" data-status-filter="tiktok">📱 От TikTok</button>
             </div>
 
             <div class="search-input-wrap" style="min-width:270px;flex:1;max-width:370px;">
@@ -191,7 +226,7 @@
                 type="search"
                 id="admin-order-search"
                 class="search-input"
-                placeholder="Търси #NUR, име, телефон, град..."
+                placeholder="Търси #NUR, TikTok, име, телефон, град..."
               />
             </div>
           </div>
@@ -496,7 +531,7 @@
   <!-- Printable Order Slip Area -->
   <div id="printable-slip-area"></div>
 
-  <script src="cloud-sync.js?v=13"></script>
-  <script src="admin.js?v=11"></script>
+  <script src="cloud-sync.js?v=14"></script>
+  <script src="admin.js?v=12"></script>
 </body>
 </html>
