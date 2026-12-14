@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body>
   <!-- 1. Login Gate -->
@@ -23,7 +23,7 @@
           Вход в Админ Панела
         </h1>
         <p style="font-size:13.5px;color:var(--ink-secondary);margin:0;">
-          Въведете Вашата админ парола, за да прегледате поръчките, склада и посетителите на магазина.
+          Въведете Вашата админ парола, за да прегледате поръчките, склада, 2D рекламите и посетителите на магазина.
         </p>
       </div>
 
@@ -92,6 +92,10 @@
           <button type="button" class="admin-nav-btn" data-admin-tab="catalog" id="nav-tab-catalog">
             <span>Склад &amp; Артикули</span>
             <span class="count-badge inv-nav-badge" id="nav-warehouse-badge" style="display:none;">0</span>
+          </button>
+          <button type="button" class="admin-nav-btn" data-admin-tab="ads" id="nav-tab-ads">
+            <span>🎬 2D Реклами</span>
+            <span class="count-badge ads-nav-badge" id="nav-ads-badge" style="display:none;">0</span>
           </button>
           <button type="button" class="admin-nav-btn" data-admin-tab="settings" id="nav-tab-settings">
             <span>Парола &amp; Известия</span>
@@ -191,6 +195,9 @@
               </div>
 
               <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                <button type="button" class="micro-action-btn ad-jump-pill-btn" id="jump-to-2d-ads-btn">
+                  🎬 Рендирай 2D Реклама →
+                </button>
                 <button type="button" class="micro-action-btn" data-copy-tt-link="https://nurpazar.com/?ref=tiktok" style="font-weight:700;">
                   🔗 Копирай Био Линк
                 </button>
@@ -453,7 +460,192 @@
           <div id="admin-catalog-list" class="admin-catalog-table"></div>
         </section>
 
-        <!-- ==================== TAB 4: SETTINGS ==================== -->
+        <!-- ==================== TAB 4: 2D STORY ADS STUDIO ==================== -->
+        <section id="tab-panel-ads" style="display:none;">
+          <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px;">
+            <div>
+              <span class="eyebrow-label" style="margin-bottom:4px;">
+                100% Салафи Халал Вариант 2 • 0% Коран/Хадис в Реклама • 0% Музика • 0% Лица • Отделно от Да'уата
+              </span>
+              <h2 style="font-family:var(--font-serif);font-size:clamp(1.9rem,3vw,2.55rem);font-weight:600;margin:0;line-height:1.1;">
+                🎬 2D Стори Реклами за Нур Пазар (1080p60)
+              </h2>
+            </div>
+            <div class="admin-action-cluster">
+              <button type="button" class="icon-btn" id="refresh-2d-ads-btn" title="Обнови списъка с готови 2D реклами">
+                ↻ Обнови видеата
+              </button>
+              <a
+                href="https://orhanislam-islamic-reels-studio.static.hf.space/"
+                target="_blank"
+                rel="noopener"
+                class="icon-btn"
+                title="Отвори и общия Да'уа облачен панел"
+              >
+                ☁️ Да'уа Панел ↗
+              </a>
+            </div>
+          </div>
+
+          <!-- Generator Controls Card -->
+          <div class="admin-panel-card ad-studio-card" style="margin-bottom:18px;">
+            <div class="ad-studio-halal-strip">
+              <span class="ad-halal-pill">🛡️ Салафи Халал Защита</span>
+              <span>
+                Напълно отделен 16 GB облачен рендер: <strong>не засяга 24/7 Да'уа Автопилота</strong> и не смесва аяти или хадиси с търговия. Генерира 1080×1920 @ 60fps 2D житейско стори с безликия герой + реалните снимки и цени на <strong>nurpazar.com</strong> (Муск 6 ml рол-он <strong>10 €</strong> • Кадифен килим <strong>15 €</strong> • Еконт/Спиди с Преглед).
+              </span>
+            </div>
+
+            <div class="ad-studio-form-grid">
+              <div>
+                <label class="field-label" for="np-ad-campaign-select">1. Избери Продукт / 2D Стори Кампания</label>
+                <select id="np-ad-campaign-select" class="form-input ad-select-input">
+                  <option value="musk_collection" data-link="https://nurpazar.com/?ref=tiktok&amp;utm_campaign=musk_collection_2d&amp;p=perfumes" selected>
+                    💧 Колекция Безалкохолни Муск Парфюми Al-Rehab (10 € / 19.56 лв.)
+                  </option>
+                  <option value="choco_madinah" data-link="https://nurpazar.com/?ref=tiktok&amp;utm_campaign=choco_madinah_2d&amp;p=choco-musk">
+                    🍫 Choco Musk &amp; Musk Al Madinah — Топ Аромати (10 € / 19.56 лв.)
+                  </option>
+                  <option value="velvet_rug" data-link="https://nurpazar.com/?ref=tiktok&amp;utm_campaign=velvet_rug_2d&amp;p=rug">
+                    🕌 Кадифен Килим с Противоплъзгащ Гръб ~70×110 см (15 € / 29.34 лв.)
+                  </option>
+                  <option value="gift_combo" data-link="https://nurpazar.com/?ref=tiktok&amp;utm_campaign=gift_combo_2d">
+                    🎁 Практичен Подарък: Кадифен Килим (15 €) + Муск Парфюм (10 €)
+                  </option>
+                  <option value="choco_musk_solo" data-link="https://nurpazar.com/?ref=tiktok&amp;utm_campaign=choco_musk_solo_2d&amp;p=choco-musk">
+                    🍫 Само Al-Rehab Choco Musk — Шоколад &amp; Ванилия (10 €)
+                  </option>
+                  <option value="musk_al_madinah_solo" data-link="https://nurpazar.com/?ref=tiktok&amp;utm_campaign=musk_madinah_solo_2d&amp;p=madinah">
+                    🌿 Само Al-Rehab Musk Al Madinah — Бял Мускус &amp; Сандал (10 €)
+                  </option>
+                  <option value="zahrat_hawaii_solo" data-link="https://nurpazar.com/?ref=tiktok&amp;utm_campaign=zahrat_hawaii_2d&amp;p=hawaii">
+                    🌴 Само Al-Rehab Zahrat Hawaii — Кокос &amp; Ананас (10 €)
+                  </option>
+                  <option value="strovolos_blue_fresh" data-link="https://nurpazar.com/?ref=tiktok&amp;utm_campaign=strovolos_blue_2d&amp;p=strovolos">
+                    🌊 Свежи Мъжки Аромати: Strovolos &amp; Al-Rehab Blue (10 €)
+                  </option>
+                  <option value="diwan_diala_oriental" data-link="https://nurpazar.com/?ref=tiktok&amp;utm_campaign=diwan_diala_2d&amp;p=diwan">
+                    ✨ Ориенталска Класика: Diwan &amp; Diala (10 €)
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <label class="field-label" for="np-ad-postmode-select">2. Качване или Само Рендер за Преглед</label>
+                <select id="np-ad-postmode-select" class="form-input ad-select-input">
+                  <option value="RENDER_ONLY" selected>
+                    📥 Само рендер на MP4 за преглед и сваляне тук (Препоръчано)
+                  </option>
+                  <option value="SELF_ONLY">
+                    🔒 Рендер + Качване като TikTok Чернова (Само за мен)
+                  </option>
+                  <option value="DIRECT_POST">
+                    🚀 Рендер + Директно Публично Качване в TikTok
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div style="margin-top:14px;">
+              <label class="field-label" for="np-ad-custom-note">
+                3. Допълнителен житейски акцент по желание (без Коран/хадиси)
+              </label>
+              <input
+                type="text"
+                id="np-ad-custom-note"
+                class="form-input"
+                placeholder="Остави празно за готовия проверен български 2D стори сценарий..."
+              />
+            </div>
+
+            <div class="ad-studio-cta-bar">
+              <button type="button" class="btn-primary ad-render-main-btn" id="np-ad-start-btn">
+                🎬 Рендирай 1080p60 2D Стори Реклама (~2 мин)
+              </button>
+              <button type="button" class="btn-secondary" id="np-ad-copy-link-btn">
+                🔗 Копирай TikTok Линк за Кампанията
+              </button>
+              <button type="button" class="btn-secondary" id="np-ad-copy-bio-btn">
+                📋 Копирай Текст за TikTok Био
+              </button>
+            </div>
+
+            <div id="np-ad-feedback-banner" class="ad-feedback-banner" style="display:none;"></div>
+          </div>
+
+          <!-- Inline 9:16 Video Preview & Ready-to-Post TikTok Caption Card -->
+          <div class="admin-panel-card ad-preview-drawer" id="np-ad-preview-card" style="display:none;margin-bottom:18px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+              <div>
+                <span class="eyebrow-label" style="margin-bottom:2px;">Вграден Преглед &amp; Директно Сваляне (1080×1920 @ 60fps)</span>
+                <h3 style="font-family:var(--font-serif);font-size:23px;margin:0;" id="np-ad-preview-title">
+                  Готова 2D Стори Реклама
+                </h3>
+              </div>
+              <button type="button" class="micro-action-btn" id="np-ad-close-preview-btn">✕ Затвори прегледа</button>
+            </div>
+
+            <div class="ad-preview-layout">
+              <div class="ad-phone-frame">
+                <video id="np-ad-video-player" controls playsinline preload="metadata"></video>
+              </div>
+              <div class="ad-preview-meta">
+                <div>
+                  <label class="field-label" for="np-ad-caption-textarea">
+                    Готово TikTok Описание + Хаштагове (100% Халал)
+                  </label>
+                  <textarea
+                    id="np-ad-caption-textarea"
+                    class="form-input"
+                    rows="7"
+                    readonly
+                    style="font-size:13px;line-height:1.5;resize:vertical;"
+                  ></textarea>
+                </div>
+
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                  <a
+                    id="np-ad-direct-mp4-dl"
+                    href="#"
+                    download="nurpazar_2d_ad.mp4"
+                    class="btn-primary"
+                    style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;"
+                  >
+                    📥 Запази Чист .MP4 Файл
+                  </a>
+                  <button type="button" class="btn-secondary" id="np-ad-copy-caption-btn">
+                    📋 Копирай Описанието + Хаштаговете
+                  </button>
+                </div>
+
+                <div id="np-ad-summary-details" style="font-size:12.5px;color:var(--ink-secondary);line-height:1.55;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Rendered 2D Ads List -->
+          <div class="admin-panel-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+              <div>
+                <h3 style="font-family:var(--font-serif);font-size:24px;margin:0 0 2px;">
+                  Готови и Текущи 1080p60 2D Рекламни Видеа
+                </h3>
+                <p style="font-size:13px;color:var(--ink-secondary);margin:0;">
+                  Списъкът се обновява автоматично на всеки 10 секунди, докато сървърът рендира ново видео.
+                </p>
+              </div>
+              <span class="vis-src-pill" id="np-ad-engine-status-pill">⚡ 16 GB Сървър Готов</span>
+            </div>
+
+            <div id="np-ad-runs-list" class="ad-runs-ledger">
+              <div style="padding:18px;text-align:center;color:var(--ink-muted);font-size:13.5px;">
+                Зареждане на 2D рекламните рендери...
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 5: SETTINGS ==================== -->
         <section id="tab-panel-settings" style="display:none;">
           <div style="margin-bottom:20px;">
             <span class="eyebrow-label" style="margin-bottom:4px;">Сигурност &amp; Известия</span>
@@ -531,7 +723,7 @@
   <!-- Printable Order Slip Area -->
   <div id="printable-slip-area"></div>
 
-  <script src="cloud-sync.js?v=14"></script>
-  <script src="admin.js?v=12"></script>
+  <script src="cloud-sync.js?v=15"></script>
+  <script src="admin.js?v=13"></script>
 </body>
 </html>

@@ -37,6 +37,12 @@
       d: 0,
       t: 1797202541259,
     },
+    adRenderEnvelope: {
+      k: "p256",
+      epk: "BKOxN/UobOFxVNGKAbRmH9FibZ0TgQCNj9m9D5LUebzLhlXzdJ2HkaGorJ7cC440EJA8DdhusAXFimu0UCZw44M=",
+      iv: "DMPBNdP4PFY6PXaH",
+      ct: "z2p5RYcVQLzCG9nohRR87tO+V2qS955W+6EoSdjZNhbPPFFzb1lcXEVHpLWXB2P/UUkctr7zxYSroPx6ZtJ4I7Va0sVjB3ZODGxw70FZit229KKNmLZA4MPDAIbjJTI=",
+    },
   };
 
   const ADMIN_SESSION_STORAGE = "nur_butik_e2ee_admin_session_v3";
@@ -2975,6 +2981,16 @@
     };
   }
 
+  async function adminGetAdRenderToken() {
+    if (!unlockedPrivateKey) return "";
+    try {
+      const dec = await decryptEventEnvelope(unlockedPrivateKey, CLOUD_CONFIG.adRenderEnvelope);
+      return dec && typeof dec.tok === "string" ? dec.tok.trim() : "";
+    } catch {
+      return "";
+    }
+  }
+
   global.NurCloud = {
     config: CLOUD_CONFIG,
     normalizeStockQty,
@@ -2992,6 +3008,7 @@
     adminLogin,
     adminLogout,
     isAdminUnlocked,
+    adminGetAdRenderToken,
     adminLoadBootstrap,
     adminLoadVisitors,
     adminSetDeviceBlocked,

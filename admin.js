@@ -469,6 +469,14 @@
 
       showDashboardScreen();
       renderAll();
+      load2dAdRuns(true);
+      if (
+        !isLiveEvent &&
+        (window.location.hash === "#ads" ||
+          new URLSearchParams(window.location.search).get("tab") === "ads")
+      ) {
+        switchAdminTab("ads");
+      }
     } catch (err) {
       if (!window.NurCloud?.isAdminUnlocked()) {
         showLoginScreen(err.message || "");
@@ -2621,17 +2629,539 @@
      Event Listeners
      ========================================================================== */
 
+  const AD_STUDIO_OWNER = "orhanislam";
+  const AD_STUDIO_REPO = "islamicreelsupdated";
+  const AD_STUDIO_WORKFLOW = "nur-pazar-halal-ad.yml";
+  const adArtifactMetaCache = new Map();
+  const adExtractedBundleCache = new Map();
+  let adPollTimer = null;
+
+  const CAMPAIGN_LABELS_BG = {
+    musk_collection: "💧 Колекция Безалкохолни Муск Парфюми Al-Rehab (10 €)",
+    choco_madinah: "🍫 Choco Musk & Musk Al Madinah (10 €)",
+    velvet_rug: "🕌 Кадифен Килим ~70×110 см (15 €)",
+    gift_combo: "🎁 Подаръчен Комплект Килим + Муск (25 €)",
+    choco_musk_solo: "🍫 Al-Rehab Choco Musk (10 €)",
+    musk_al_madinah_solo: "🌿 Al-Rehab Musk Al Madinah (10 €)",
+    zahrat_hawaii_solo: "🌴 Al-Rehab Zahrat Hawaii (10 €)",
+    strovolos_blue_fresh: "🌊 Strovolos & Al-Rehab Blue (10 €)",
+    diwan_diala_oriental: "✨ Diwan & Diala Ориенталска Класика (10 €)",
+  };
+
+  async function getUnlockedAdRenderToken() {
+    if (!window.NurCloud?.adminGetAdRenderToken) return "";
+    return (await window.NurCloud.adminGetAdRenderToken()) || "";
+  }
+
+  function buildAdGithubHeaders(token) {
+    const h = { Accept: "application/vnd.github+json" };
+    if (token) h.Authorization = `Bearer ${token}`;
+    return h;
+  }
+
+  function setAdStudioFeedback(msg, isOk = true) {
+    const el = document.getElementById("np-ad-feedback-banner");
+    if (!el) return;
+    if (!msg) {
+      el.style.display = "none";
+      el.textContent = "";
+      return;
+    }
+    el.textContent = msg;
+    el.className = `ad-feedback-banner ${isOk ? "is-ok" : "is-err"}`;
+    el.style.display = "block";
+  }
+
+  async function copyTextWithFallback(text) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // fallback below
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+    } catch {
+      // ignore
+    }
+    ta.remove();
+    return true;
+  }
+
+  async function extractZipEntriesInBrowser(arrayBuffer) {
+    const u8 = new Uint8Array(arrayBuffer);
+    const view = new DataView(arrayBuffer);
+    let eocd = -1;
+    const minPos = Math.max(0, u8.length - 65557);
+    for (let p = u8.length - 22; p >= minPos; p--) {
+      if (view.getUint32(p, true) === 0x06054b50) {
+        eocd = p;
+        break;
+      }
+    }
+    if (eocd < 0) throw new Error("Невалиден ZIP архив от сървъра.");
+
+    const cdCount = view.getUint16(eocd + 10, true);
+    let cdPos = view.getUint32(eocd + 16, true);
+    const entries = new Map();
+
+    for (let i = 0; i < cdCount; i++) {
+      if (cdPos + 46 > u8.length || view.getUint32(cdPos, true) !== 0x02014b50) break;
+      const method = view.getUint16(cdPos + 10, true);
+      const compSize = view.getUint32(cdPos + 20, true);
+      const nameLen = view.getUint16(cdPos + 28, true);
+      const extraLen = view.getUint16(cdPos + 30, true);
+      const commentLen = view.getUint16(cdPos + 32, true);
+      const localOffset = view.getUint32(cdPos + 42, true);
+      const entryName = new TextDecoder().decode(u8.subarray(cdPos + 46, cdPos + 46 + nameLen));
+      cdPos += 46 + nameLen + extraLen + commentLen;
+
+      if (entryName.endsWith("/")) continue;
+      if (localOffset + 30 > u8.length || view.getUint32(localOffset, true) !== 0x04034b50) continue;
+
+      const lfhNameLen = view.getUint16(localOffset + 26, true);
+      const lfhExtraLen = view.getUint16(localOffset + 28, true);
+      const dataStart = localOffset + 30 + lfhNameLen + lfhExtraLen;
+      const compSlice = u8.subarray(dataStart, dataStart + compSize);
+
+      if (method === 0) {
+        entries.set(entryName, new Blob([compSlice]));
+      } else if (method === 8 && typeof DecompressionStream !== "undefined") {
+        const ds = new DecompressionStream("deflate-raw");
+        const stream = new Blob([compSlice]).stream().pipeThrough(ds);
+        const decompressedBlob = await new Response(stream).blob();
+        entries.set(entryName, decompressedBlob);
+      }
+    }
+    return entries;
+  }
+
+  async function extractAdArtifactBundle(artifactId) {
+    const key = String(artifactId);
+    if (adExtractedBundleCache.has(key)) {
+      return adExtractedBundleCache.get(key);
+    }
+    const token = await getUnlockedAdRenderToken();
+    if (!token) {
+      throw new Error("Влезте с админ паролата, за да отключите директното сваляне на MP4.");
+    }
+
+    const resp = await fetch(
+      `https://api.github.com/repos/${AD_STUDIO_OWNER}/${AD_STUDIO_REPO}/actions/artifacts/${encodeURIComponent(key)}/zip`,
+      {
+        headers: buildAdGithubHeaders(token),
+        cache: "no-store",
+      }
+    );
+    if (!resp.ok) {
+      throw new Error(`Грешка при изтегляне на видеото (HTTP ${resp.status}).`);
+    }
+
+    const arrayBuf = await resp.arrayBuffer();
+    const entries = await extractZipEntriesInBrowser(arrayBuf);
+
+    let mp4Url = "";
+    let mp4Name = `nurpazar_2d_ad_${key}.mp4`;
+    let posterUrl = "";
+    let captionText = "";
+    let summary = null;
+
+    for (const [name, blob] of entries.entries()) {
+      const base = name.split("/").pop() || name;
+      const lower = base.toLowerCase();
+      if (lower.endsWith(".mp4")) {
+        const mp4Blob = new Blob([await blob.arrayBuffer()], { type: "video/mp4" });
+        mp4Url = URL.createObjectURL(mp4Blob);
+        mp4Name = base;
+      } else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png")) {
+        const mime = lower.endsWith(".png") ? "image/png" : "image/jpeg";
+        const imgBlob = new Blob([await blob.arrayBuffer()], { type: mime });
+        posterUrl = URL.createObjectURL(imgBlob);
+      } else if (lower === "summary.json") {
+        try {
+          summary = JSON.parse(await blob.text());
+        } catch {
+          // ignore
+        }
+      } else if (lower.endsWith(".txt")) {
+        captionText = (await blob.text()).trim();
+      }
+    }
+
+    if (!mp4Url) {
+      throw new Error("MP4 видео файлът не беше открит в архива.");
+    }
+
+    const bundle = { mp4Url, mp4Name, posterUrl, captionText, summary };
+    adExtractedBundleCache.set(key, bundle);
+    return bundle;
+  }
+
+  function scheduleAdPolling(shouldPoll) {
+    if (adPollTimer) {
+      clearTimeout(adPollTimer);
+      adPollTimer = null;
+    }
+    if (shouldPoll && window.NurCloud?.isAdminUnlocked()) {
+      adPollTimer = setTimeout(() => {
+        load2dAdRuns(true);
+      }, 10000);
+    }
+  }
+
+  function formatAdRunCampaignTitle(rawTitle) {
+    const str = String(rawTitle || "");
+    for (const [cid, label] of Object.entries(CAMPAIGN_LABELS_BG)) {
+      if (str.includes(cid)) return label;
+    }
+    return str || "🛍️ Нур Пазар 2D Стори Реклама";
+  }
+
+  async function load2dAdRuns(silent = false) {
+    const listEl = document.getElementById("np-ad-runs-list");
+    const badgeEl = document.getElementById("nav-ads-badge");
+    const enginePill = document.getElementById("np-ad-engine-status-pill");
+    if (!listEl) return;
+
+    try {
+      const token = await getUnlockedAdRenderToken();
+      const resp = await fetch(
+        `https://api.github.com/repos/${AD_STUDIO_OWNER}/${AD_STUDIO_REPO}/actions/workflows/${AD_STUDIO_WORKFLOW}/runs?per_page=8&_=${Date.now()}`,
+        {
+          headers: buildAdGithubHeaders(token),
+          cache: "no-store",
+        }
+      );
+
+      if (!resp.ok) {
+        if (!silent) {
+          listEl.innerHTML = `<div style="padding:18px;text-align:center;color:var(--ink-secondary);font-size:13.5px;">Изберете продукт по-горе и натиснете <strong>„🎬 Рендирай 1080p60 2D Стори Реклама“</strong>, за да създадете първото рекламно видео.</div>`;
+        }
+        return;
+      }
+
+      const data = await resp.json();
+      const runs = Array.isArray(data.workflow_runs) ? data.workflow_runs : [];
+
+      const runningCount = runs.filter((r) => r.status !== "completed").length;
+      const okCount = runs.filter((r) => r.status === "completed" && r.conclusion === "success").length;
+
+      if (badgeEl) {
+        if (runningCount > 0) {
+          badgeEl.textContent = "⏳ 1";
+          badgeEl.style.display = "inline-flex";
+        } else if (okCount > 0) {
+          badgeEl.textContent = String(okCount);
+          badgeEl.style.display = "inline-flex";
+        } else {
+          badgeEl.style.display = "none";
+        }
+      }
+
+      if (enginePill) {
+        enginePill.textContent =
+          runningCount > 0
+            ? "🟡 Рендира 1080p60 видео в момента..."
+            : "⚡ 16 GB Сървър Готов";
+      }
+
+      scheduleAdPolling(runningCount > 0);
+
+      if (runs.length === 0) {
+        listEl.innerHTML = `
+          <div style="padding:22px 16px;text-align:center;color:var(--ink-secondary);font-size:14px;background:var(--bg-alabaster);border-radius:8px;border:1px dashed var(--line-subtle);">
+            Все още няма генерирани 2D рекламни видеа.<br/>
+            Изберете кампания горе и натиснете <strong>„🎬 Рендирай 1080p60 2D Стори Реклама (~2 мин)“</strong>!
+          </div>`;
+        return;
+      }
+
+      const rowsHtml = await Promise.all(
+        runs.map(async (run) => {
+          const isRunning = run.status !== "completed";
+          const isOk = run.conclusion === "success";
+          const stClass = isRunning ? "st-running" : isOk ? "st-ok" : "st-err";
+          const stLabel = isRunning
+            ? "🟡 Рендира се (1080p60)..."
+            : isOk
+              ? "🟢 Готово за сваляне"
+              : `🔴 Грешка (${escapeHtml(run.conclusion || "failed")})`;
+
+          let startedBg = "";
+          try {
+            startedBg = new Intl.DateTimeFormat("bg-BG", {
+              timeZone: "Europe/Sofia",
+              day: "2-digit",
+              month: "2-digit",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            }).format(new Date(run.created_at));
+          } catch {
+            startedBg = run.created_at || "";
+          }
+
+          const friendlyTitle = formatAdRunCampaignTitle(run.display_title);
+
+          let art = adArtifactMetaCache.get(run.id) || null;
+          if (!art && run.status === "completed" && isOk) {
+            try {
+              const arRes = await fetch(`${run.artifacts_url}?_=${Date.now()}`, {
+                headers: buildAdGithubHeaders(token),
+                cache: "no-store",
+              });
+              if (arRes.ok) {
+                const arData = await arRes.json();
+                const found = (arData.artifacts || []).find((a) => !a.expired);
+                if (found) {
+                  art = {
+                    id: found.id,
+                    name: found.name,
+                    sizeMb: (found.size_in_bytes / (1024 * 1024)).toFixed(1),
+                  };
+                  adArtifactMetaCache.set(run.id, art);
+                }
+              }
+            } catch {
+              // ignore artifact lookup failure
+            }
+          }
+
+          let actionsHtml = "";
+          if (isRunning) {
+            actionsHtml = `
+              <span style="font-size:12.5px;font-weight:700;color:#8b5a00;">
+                ⏳ Автоматично обновяване (~2 мин)...
+              </span>`;
+          } else if (art && token) {
+            actionsHtml = `
+              <button type="button" class="btn-primary" style="min-height:36px;padding:0 13px;font-size:12.5px;" data-preview-ad-art="${art.id}" data-ad-run-num="${run.run_number}">
+                ▶️ Преглед &amp; Описание
+              </button>
+              <button type="button" class="btn-secondary" style="min-height:36px;padding:0 12px;font-size:12.5px;font-weight:700;" data-direct-mp4-art="${art.id}">
+                📥 Свали .MP4 (${escapeHtml(art.sizeMb)} MB)
+              </button>
+              <button type="button" class="micro-action-btn" style="min-height:36px;padding:0 10px;" data-zip-ad-art="${art.id}" data-zip-ad-name="${escapeHtml(art.name)}">
+                📦 ZIP
+              </button>`;
+          } else if (run.html_url) {
+            actionsHtml = `
+              <a href="${escapeHtml(run.html_url)}" target="_blank" rel="noopener" class="micro-action-btn">
+                Отвори лог ↗
+              </a>`;
+          }
+
+          return `
+            <div class="ad-run-row ${isRunning ? "is-running" : ""}">
+              <div>
+                <div class="ad-run-title">
+                  <span>#${escapeHtml(String(run.run_number))} • ${escapeHtml(friendlyTitle)}</span>
+                  <span class="ad-status-badge ${stClass}">${stLabel}</span>
+                </div>
+                <div class="ad-run-sub">
+                  🕒 Старт: ${escapeHtml(startedBg)} ч. • 1080×1920 @ 60fps • 100% Салафи Халал (0% Коран/Хадис в реклама)
+                </div>
+              </div>
+              <div class="ad-run-actions">
+                ${actionsHtml}
+              </div>
+            </div>`;
+        })
+      );
+
+      listEl.innerHTML = rowsHtml.join("");
+    } catch (err) {
+      if (!silent) {
+        listEl.innerHTML = `<div style="padding:16px;color:var(--crimson-error);font-size:13.5px;">Грешка при връзка със сървъра за реклами: ${escapeHtml(err.message || String(err))}</div>`;
+      }
+    }
+  }
+
+  async function startNew2dAdRender() {
+    const btn = document.getElementById("np-ad-start-btn");
+    const campaign = document.getElementById("np-ad-campaign-select")?.value || "musk_collection";
+    const postMode = document.getElementById("np-ad-postmode-select")?.value || "RENDER_ONLY";
+    const customNote = (document.getElementById("np-ad-custom-note")?.value || "").trim();
+
+    const token = await getUnlockedAdRenderToken();
+    if (!token) {
+      setAdStudioFeedback("Сесията не е отключена. Влезте отново с Вашата админ парола.", false);
+      return;
+    }
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "⏳ Изпращане към 16 GB сървъра...";
+    }
+    setAdStudioFeedback("", true);
+
+    try {
+      const resp = await fetch(
+        `https://api.github.com/repos/${AD_STUDIO_OWNER}/${AD_STUDIO_REPO}/actions/workflows/${AD_STUDIO_WORKFLOW}/dispatches`,
+        {
+          method: "POST",
+          headers: {
+            ...buildAdGithubHeaders(token),
+            "Content-Type": "application/json",
+          },
+          cache: "no-store",
+          body: JSON.stringify({
+            ref: "main",
+            inputs: {
+              campaign,
+              post_mode: postMode,
+              custom_note: customNote,
+            },
+          }),
+        }
+      );
+
+      if (!resp.ok) {
+        const errTxt = await resp.text().catch(() => "");
+        throw new Error(`Сървърът върна HTTP ${resp.status}: ${errTxt.slice(0, 140)}`);
+      }
+
+      setAdStudioFeedback(
+        "✅ Рендирането стартира! След ~2 минути готовото 1080p60 MP4 видео ще се появи долу автоматично за преглед и сваляне.",
+        true
+      );
+      showToast("🎬 Стартирано рендиране на 1080p60 2D Стори Реклама!");
+      setTimeout(() => load2dAdRuns(false), 3800);
+    } catch (err) {
+      setAdStudioFeedback(`❌ Грешка при стартиране: ${err.message || err}`, false);
+      showToast("Грешка при стартиране на 2D рекламата.");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "🎬 Рендирай 1080p60 2D Стори Реклама (~2 мин)";
+      }
+    }
+  }
+
+  async function handlePreviewAdClick(artifactId, runNumber, btnEl) {
+    const orig = btnEl.textContent;
+    btnEl.disabled = true;
+    btnEl.textContent = "⏳ Зареждане...";
+    try {
+      const bundle = await extractAdArtifactBundle(artifactId);
+      const card = document.getElementById("np-ad-preview-card");
+      const player = document.getElementById("np-ad-video-player");
+      const titleEl = document.getElementById("np-ad-preview-title");
+      const captionEl = document.getElementById("np-ad-caption-textarea");
+      const dlLink = document.getElementById("np-ad-direct-mp4-dl");
+      const detailsEl = document.getElementById("np-ad-summary-details");
+
+      if (titleEl) {
+        titleEl.textContent =
+          (bundle.summary && bundle.summary.campaignLabel) ||
+          `Готова 2D Стори Реклама #${runNumber || ""}`;
+      }
+      if (player) {
+        player.src = bundle.mp4Url;
+        if (bundle.posterUrl) player.poster = bundle.posterUrl;
+        player.load();
+      }
+      if (captionEl) {
+        captionEl.value =
+          bundle.captionText ||
+          "Натурални безалкохолни муск парфюми Al-Rehab (10 €) и кадифени килими (15 €) в Нур Пазар — nurpazar.com";
+      }
+      if (dlLink) {
+        dlLink.href = bundle.mp4Url;
+        dlLink.download = bundle.mp4Name;
+      }
+      if (detailsEl && bundle.summary) {
+        const s = bundle.summary;
+        detailsEl.innerHTML = `
+          <strong>Формат:</strong> 1080×1920 @ ${escapeHtml(String(s.fps || 60))}fps (${escapeHtml(String(s.durationSec || ""))} сек. • ${escapeHtml(String(s.sizeMb || ""))} MB)<br/>
+          <strong>Проследяващ линк:</strong> <code>${escapeHtml(String(s.deepLinkUrl || "https://nurpazar.com/?ref=tiktok"))}</code><br/>
+          <strong>Салафи Халал Одит:</strong> ✅ 0% Коран/Хадис в реклама • 0% Музика • 0% Лица`;
+      }
+      if (card) {
+        card.style.display = "block";
+        card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+      player?.play().catch(() => {});
+    } catch (err) {
+      showToast(err.message || "Грешка при отваряне на видео прегледа.");
+    } finally {
+      btnEl.disabled = false;
+      btnEl.textContent = orig;
+    }
+  }
+
+  async function handleDirectMp4DownloadClick(artifactId, btnEl) {
+    const orig = btnEl.textContent;
+    btnEl.disabled = true;
+    btnEl.textContent = "⏳ Извличане на MP4...";
+    try {
+      const bundle = await extractAdArtifactBundle(artifactId);
+      const a = document.createElement("a");
+      a.href = bundle.mp4Url;
+      a.download = bundle.mp4Name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast(`📥 Изтеглен MP4 файл: ${bundle.mp4Name}`);
+    } catch (err) {
+      showToast(err.message || "Грешка при сваляне на MP4.");
+    } finally {
+      btnEl.disabled = false;
+      btnEl.textContent = orig;
+    }
+  }
+
+  async function handleZipDownloadClick(artifactId, artifactName, btnEl) {
+    const orig = btnEl.textContent;
+    btnEl.disabled = true;
+    btnEl.textContent = "⏳...";
+    try {
+      const token = await getUnlockedAdRenderToken();
+      if (!token) throw new Error("Влезте с админ паролата.");
+      const resp = await fetch(
+        `https://api.github.com/repos/${AD_STUDIO_OWNER}/${AD_STUDIO_REPO}/actions/artifacts/${encodeURIComponent(artifactId)}/zip`,
+        { headers: buildAdGithubHeaders(token), cache: "no-store" }
+      );
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${artifactName || "nurpazar-2d-ad"}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      showToast("📦 Изтеглен пълен ZIP пакет!");
+    } catch (err) {
+      showToast(err.message || "Грешка при сваляне на ZIP.");
+    } finally {
+      btnEl.disabled = false;
+      btnEl.textContent = orig;
+    }
+  }
+
   function switchAdminTab(tabName) {
     state.activeTab = tabName;
     document.querySelectorAll("[data-admin-tab]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.getAttribute("data-admin-tab") === tabName);
     });
-    ["orders", "visitors", "catalog", "settings"].forEach((t) => {
+    ["orders", "visitors", "catalog", "ads", "settings"].forEach((t) => {
       const panel = document.getElementById(`tab-panel-${t}`);
       if (panel) panel.style.display = t === tabName ? "block" : "none";
     });
     if (tabName === "visitors") {
       loadVisitorsData(false);
+    } else if (tabName === "ads") {
+      load2dAdRuns(false);
     }
   }
 
@@ -2676,12 +3206,79 @@
     });
 
     document.getElementById("admin-logout-btn")?.addEventListener("click", () => {
+      scheduleAdPolling(false);
       handleLogout();
       showToast("Излязохте от Админ панела.");
     });
 
     document.querySelectorAll("[data-admin-tab]").forEach((btn) => {
       btn.addEventListener("click", () => switchAdminTab(btn.getAttribute("data-admin-tab")));
+    });
+
+    document.getElementById("jump-to-2d-ads-btn")?.addEventListener("click", () => {
+      switchAdminTab("ads");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    document.getElementById("refresh-2d-ads-btn")?.addEventListener("click", async () => {
+      await load2dAdRuns(false);
+      showToast("Списъкът с 2D реклами е обновен.");
+    });
+
+    document.getElementById("np-ad-start-btn")?.addEventListener("click", startNew2dAdRender);
+
+    document.getElementById("np-ad-copy-link-btn")?.addEventListener("click", async () => {
+      const sel = document.getElementById("np-ad-campaign-select");
+      const opt = sel?.options?.[sel.selectedIndex];
+      const url = opt?.getAttribute("data-link") || "https://nurpazar.com/?ref=tiktok";
+      await copyTextWithFallback(url);
+      showToast(`🔗 Копиран TikTok линк: ${url}`);
+    });
+
+    document.getElementById("np-ad-copy-bio-btn")?.addEventListener("click", async () => {
+      const bio =
+        "Напомняния от Коран и Сунна | Магазин Нур Пазар (безалкохолен муск 10 € & килими 15 €): nurpazar.com/?ref=tiktok";
+      await copyTextWithFallback(bio);
+      showToast("📋 Копиран честен текст за TikTok Био!");
+    });
+
+    document.getElementById("np-ad-copy-caption-btn")?.addEventListener("click", async () => {
+      const txt = document.getElementById("np-ad-caption-textarea")?.value || "";
+      if (!txt) return;
+      await copyTextWithFallback(txt);
+      showToast("📋 Описанието и хаштаговете са копирани!");
+    });
+
+    document.getElementById("np-ad-close-preview-btn")?.addEventListener("click", () => {
+      const player = document.getElementById("np-ad-video-player");
+      if (player) player.pause();
+      const card = document.getElementById("np-ad-preview-card");
+      if (card) card.style.display = "none";
+    });
+
+    document.getElementById("np-ad-runs-list")?.addEventListener("click", (e) => {
+      const prevBtn = e.target.closest("[data-preview-ad-art]");
+      if (prevBtn) {
+        handlePreviewAdClick(
+          prevBtn.getAttribute("data-preview-ad-art"),
+          prevBtn.getAttribute("data-ad-run-num"),
+          prevBtn
+        );
+        return;
+      }
+      const mp4Btn = e.target.closest("[data-direct-mp4-art]");
+      if (mp4Btn) {
+        handleDirectMp4DownloadClick(mp4Btn.getAttribute("data-direct-mp4-art"), mp4Btn);
+        return;
+      }
+      const zipBtn = e.target.closest("[data-zip-ad-art]");
+      if (zipBtn) {
+        handleZipDownloadClick(
+          zipBtn.getAttribute("data-zip-ad-art"),
+          zipBtn.getAttribute("data-zip-ad-name"),
+          zipBtn
+        );
+      }
     });
 
     document.getElementById("jump-change-pw-btn")?.addEventListener("click", () => {
