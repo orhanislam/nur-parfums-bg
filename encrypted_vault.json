@@ -26,12 +26,118 @@
       "epk": "BE9AB+qxbbJOIFoUoZ/UA14vnqMn4+xAD8WCe3YS1QpFi+SKxb6+AE8uNuxFfJ7cBM236v5OT5ag7RgJoRbax2M=",
       "iv": "xSjvgzXIeUudJd+u",
       "ct": "CtUyH5WuICuvfmXTWJf0xsTGTtu8lU9QwNc+/V4fHbrcnMrBhPP+EJYMKibn9kUr+aLLsjwRsRkdburQntXyRUdJovwGIOCdXzQoctdlrygwUIYsF9nTqXwsraK6hkB9UnWh6vMlDVnyTuDIftBJhv3kfKb1eCNJIx0dODzU4akmdKlAXE41rzNTlMICO6Y71XunloG6OL/2gh2Qsp6e7BE1CO5G58ypp75V"
+    },
+    {
+      "id": "ev_1797210005786_d430e4",
+      "ts": 1797210005786,
+      "k": "p256",
+      "epk": "BL5YqKRQtTFoREcz33y2DAhXyL9atjRNDS10xj25ggFTWncLPlzFgm57GyERBp0NJ2xrPTJp0n1hzLzNnnyDNcw=",
+      "iv": "k7isRMUq+chTldNV",
+      "ct": "bofQ5f3gIs/BhUi+s1BzELdVrxCF0yX6gujUHMHSAxvSfyj6YmzzCaKLdVE/Ir4ge8eSJifGVDRCnMHNfGvl/jLBW9Bs7AIovcOPUTHv8hLhLmI7nkrAr6eOxTfpHIuvMGNZmLuThQAVLezNxX4h7P4QKPqAlLBQRUi6QZdLE96mlptRu5U4tGh8HnoEn/Y9VPpWVZoSh6VdUpQ8CII3OUZlocypmnwMqX/PXWHvhmHqXraiqr92bzLsg64C4aRGj8dp5wklI3eDCWxoJslPuVbkpb635V1rkrz9v/CnL953QK9SyTTAGsgXtV/YsbGUFR4xXPOetwkt0iPOes11G/LW8e2NDP08GIYTTu/E5f6K98d0QkszDKMT+PQx3ddM+BV9tTV46jDw+TyPHjHfgrOknSMvU/XhVtlEN9nikL+RhbExKDiqENyYXmaNn6FkXDdiobsMaWC7X6bgjmMEQ/9Q1ydniRyiVp6r9ZQs"
+    },
+    {
+      "id": "ev_1797210007176_0794bb",
+      "ts": 1797210007176,
+      "k": "p256",
+      "epk": "BKdzgjuu8bUcLZdqG7iyYshr9oA3WwWqqoDzq08XZOwKfmUegJjcwzHLnq4OB4RsJy4QsVuO0vcqTbkanqHp8/E=",
+      "iv": "p1H/dq+OGKDrHLWQ",
+      "ct": "s1HvYFaioxWiUWxXMO/rux5TyLhMK7uUg+vaIgdJEUnzUTpJasteLinMKHeZUqRx+e/f+UMMk/SRKlFsRp6Y5wZO/LVyRV05hQYWl+GU1Xhjb3RYXHeveqDsFWmDnZLNgmFHY1IFntRBaOkxXLkvfElBYwj4+wHAuuzl/DLXyVig7foF0YA/S3SY5jq+h5WdgVTXnBBj5JP3wAVPH4lvAdRiFmdukFlnhsKj/owrQTqsvPjkfSSRgOIFpxPIhSk1E4HZpn8ny1HR/T7ASHqebqTUOvM3TEaccL3uNmgqeX2S2hzb5uvVUjVg9QDLCQPevSN6o+b8Ne+AlCbLgQe31qVYLTbrcJlIMYN4uwUJHyJKg21ge0dfVqC7/16REYx8BWnmQlZhGum1FPA+snujIkeRQ27gNiHRQwdv5hWpkgQf0rRg3LRSLN2IftXWEMxgvq9EODrNvSw68TCa8Gb/lj1JJoPK4C2FuRg0pPqd"
+    },
+    {
+      "id": "ev_1797210007699_8c4c0a",
+      "ts": 1797210007699,
+      "k": "p256",
+      "epk": "BAP8+XUU7JzjuV12a9/U2v6meVV9cRh4MlgPvLRfOUPHWh75oTBVuFDAoZKFUvf/xBEd3gS9JigvJ4XlZd6wWhM=",
+      "iv": "jiXhvMzU5poKXlgh",
+      "ct": "dXKugEOdBI3OyEBi+Ky2lVuD34t5VFPvpNI3tHkhmx1dGbB7vgbFdfmXkO7NOi1tVlSM+CVntHl/AlrllaWeRespg3D41/jHTGsz7HH0v+8NtPiTuTIUlCQ9b9CDPVDJfP8BgsNiqgQ5sQdLeb76CII5mXIkW+iTmzJ81u1Qb2A+fiDR0QqWKANTGGKTkoBvb1bVCn5HRw9f6l8zXNROxNTmfsw+fLR6qzP6sEytfK5OZsh7Rl3rLkChK1M8wR5+Z0brgCJVEv4qLoDXZKpgrybvQugNZFnAcOqouJEHdTDhQTFT0zw+pgO30FyRcbKr0U56XAaOAF2t6qrKXZpwr+FASjzqPbjZ89UPJPGduZ9zVQkti3TWSbC9YujVumw5XPcmSFgTXy6Qne6NJWkXsOsPp7u8bz/4ct4aPQIoQfRrAztGSGNrk8o8FF3q7xTWSExY8go+d6p7GSoWJ53l3spF0vLamRqFGp9ZDhTK"
+    },
+    {
+      "id": "ev_1797210007936_f7752f",
+      "ts": 1797210007936,
+      "k": "p256",
+      "epk": "BCe7ZAZef8HUbueDwYDdr0UDmc49O1nAKgDFmiY/Q2S9QWJyk7nWapKuJD9mw18evwPsdCShikfdOi5t8lZatvY=",
+      "iv": "E6djiJepS6WCAWB0",
+      "ct": "LODtOiN/tmGbdcbOX8Y7jlLzhtgN96hjV55Tey2iD976bKVjtdM11NZc7TyZ1iNNuZrsa0srwgjuumjse1bb8aLCMStViQ7L3Ne4PBUcWKBBFEtaZSyao9tU/qMBywtmYvZZ3WYgd93/TOqpQjGyK8plL5N01ekWVn2uYH245siQOo+UfafZVbnazWljiF5yj74s1bvLboVqLazaZA7PIMCm8RTpT1tAtAWhaG2cABfAWGeH8ZOYF3YuZkxp6AQ5dMufubLafiE+/67142WgwNOZC7HLF0PkJp5CKUMxdx/PsVTm8ywGEXqHPPT/mw3A70VT831tljRXTX7M+7CHIC1vDOj3LMMM4gDxni4e2aqT2HnnmjivWw4oip2SxstzhgnLwi6wqmjQEcCrN20b4GtS/n2yfh9EXsbpnKRfJS1fFFZVg7fZNBuIPSwVySzkdZ/h2A14ljUIvcrvBQKkX1tG7LUnMZKeTE4AKTeW"
+    },
+    {
+      "id": "ev_1797210008103_d49069",
+      "ts": 1797210008103,
+      "k": "p256",
+      "epk": "BPfPUat6y9jIkiTq1+Bws3UZAXcMEBUsjFCulQ9XeqHEVsdF9Oi62XO6Jqy08NvycVYCaNWQxm+gTGi+9UDigSM=",
+      "iv": "MbzuDxmCcCsUp4UG",
+      "ct": "KYeg+z9O02stvre89pSuQctKJOmPtSKaHz55kPcRzKFhDgKxzIkytRZc6TETvpbo/03aTf4osEfOrh1ib2yvWkizedbIyiN2+T9JZwoMZueXp0KNulZ2Nq1qt/M5BUbOjgbkcdQyxtSCCjqvksvZXDJu5kbFMb05B679y25GWc8RlB59QRpDbg8nv0EGb0kJiSctp5paYNWVOeYTnJCaBkZZuSwtaQME9MPVWTrlAixGCrIqZntC3q8FnEU8XycGbTrYKzb+Y00IotqpG9c5m5+6JhgNWy5whlHjf2jlTZ9kd6N7++jv+pj31sPuZsND22gW0diKrDS6+sVcOrgP22jIMYKMH+GCfr4N8MBiUkxz5MUVZ3w3OTA9g/SY6K4vBbGr62sv3+mlxYl6jT+KPiJp8t26F40VaYE2uUKQ/aJirdf/iQgf/WQtFlFOBUPwc7kKST5hJk8X1aQmzQGGY04fT5ngcyIdku1C6RoD"
+    },
+    {
+      "id": "ev_1797211313149_840266",
+      "ts": 1797211313150,
+      "k": "p256",
+      "epk": "BFoNwRyaUPtmoDuBlkBx8vrWc2XI3DsSvIrPZinWliq3CvuVyznB88xNU8/jVHhnBYjVg0bBkrHVE1SdhWCQZuA=",
+      "iv": "90YwI7dLrsP+k5gA",
+      "ct": "87IxirVDPdmFK/g8HJMZ2e9GVVEgOd2BVghX9NEyU3lK3JBcrvvprlMxjgXgTsHxsLTaauWzjy+aUH473sCHqqSCwrVMuFLJp30BRw=="
     }
   ],
-  "statusHashes": {},
+  "statusHashes": {
+    "e151063898db299d481b43d4f839": {
+      "orderNumber": "#NUR-884422",
+      "createdAt": "13.12.2026 г., 19:31",
+      "status": "shipped",
+      "courier": "econt",
+      "trackingNumber": "10577788899",
+      "subtotalEur": 35,
+      "items": [
+        {
+          "name": "Al-Rehab Choco Musk (Шоко Муск)",
+          "qty": 2,
+          "priceEur": 10
+        },
+        {
+          "name": "Кадифен Килим (Сеждаде) с Противоплъзгаща Основа",
+          "qty": 1,
+          "priceEur": 15
+        }
+      ]
+    }
+  },
   "publicCatalog": {
     "customProducts": [],
-    "productOverrides": {},
-    "updatedAt": 0
+    "productOverrides": {
+      "al-rehab-choco-musk": {
+        "stockQty": 1,
+        "inStock": true
+      },
+      "al-rehab-musk-al-madinah": {
+        "stockQty": 1,
+        "inStock": true
+      },
+      "al-rehab-zahrat-hawaii": {
+        "stockQty": 1,
+        "inStock": true
+      },
+      "al-rehab-diala": {
+        "stockQty": 1,
+        "inStock": true
+      },
+      "al-rehab-strovolos": {
+        "stockQty": 1,
+        "inStock": true
+      },
+      "al-rehab-diwan": {
+        "stockQty": 1,
+        "inStock": true
+      },
+      "al-rehab-blue": {
+        "stockQty": 1,
+        "inStock": true
+      },
+      "rug-cream-copper-gold": {
+        "stockQty": 3,
+        "inStock": true
+      }
+    },
+    "catalogSettings": {
+      "stockDisplayMode": "exact",
+      "lowStockThreshold": 3
+    },
+    "updatedAt": 1797209938870
   }
 }
