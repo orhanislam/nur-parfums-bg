@@ -2662,6 +2662,12 @@
     if (!loc) return "/";
     const path = loc.pathname || "/";
     const hash = loc.hash || "";
+    if (path.startsWith("/musk-parfumi")) return "/musk-parfumi/ (Категория Муск)";
+    if (path.startsWith("/kilimi-sejdade")) return "/kilimi-sejdade/ (Категория Килими)";
+    if (path.startsWith("/produkt/")) {
+      const slug = path.replace(/^\/produkt\//, "").replace(/\/.*$/, "");
+      return slug ? `/produkt/${slug}/` : path.slice(0, 80);
+    }
     if (hash === "#perfumes-section") return "/#perfumes (Муск Парфюми)";
     if (hash === "#rugs-section") return "/#rugs (Килими)";
     if (hash === "#how-it-works") return "/#delivery (Доставка)";

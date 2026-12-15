@@ -410,6 +410,23 @@
      Render Ordered Catalog (1. Musk Perfumes -> 2. Real Rug Showcase)
      ========================================================================== */
 
+  const PRODUCT_SEO_SLUGS = {
+    "al-rehab-choco-musk": "al-rehab-choco-musk",
+    "al-rehab-musk-al-madinah": "al-rehab-musk-al-madinah",
+    "al-rehab-white-musk": "al-rehab-white-musk",
+    "al-rehab-zahrat-hawaii": "al-rehab-zahrat-hawaii",
+    "al-rehab-diala": "al-rehab-diala",
+    "al-rehab-strovolos": "al-rehab-strovolos",
+    "al-rehab-diwan": "al-rehab-diwan",
+    "al-rehab-blue": "al-rehab-blue",
+    "rug-cream-copper-gold": "kadifen-kilim-sejdade",
+  };
+
+  function getProductSeoUrl(product) {
+    const slug = PRODUCT_SEO_SLUGS[product?.id];
+    return slug ? `produkt/${slug}/` : "";
+  }
+
   function buildCardHtml(product) {
     const isFav = state.favorites.includes(product.id);
     const stockMeta = getStockDisplayMeta(product);
@@ -422,6 +439,7 @@
     const badgeText = !inStock ? "Изчерпан в момента" : product.badge;
     const hasDiscount = Number(product.oldPriceEur || 0) > Number(product.priceEur || 0);
     const diffEur = hasDiscount ? Number(product.oldPriceEur) - Number(product.priceEur) : 0;
+    const seoUrl = getProductSeoUrl(product);
 
     return `
       <article class="product-card ${!inStock ? "is-out-of-stock" : ""}" data-product-card="${escapeHtml(product.id)}">
@@ -446,7 +464,7 @@
             aria-label="Добави в любими">
             ${isFav ? "♥" : "♡"}
           </button>
-          <img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" decoding="async" />
+          <img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)} — оригинален безалкохолен муск парфюм 6 ml" width="864" height="1152" loading="lazy" decoding="async" />
           <button type="button"
             class="quickview-overlay-btn"
             data-action="quickview"
@@ -459,10 +477,17 @@
           <div class="product-meta-top">
             <span>${escapeHtml(product.subtitle)}</span>
           </div>
-          <h3 class="product-name" data-action="quickview" data-id="${escapeHtml(product.id)}">
-            ${escapeHtml(product.name)}
-          </h3>
+          ${
+            seoUrl
+              ? `<h3 class="product-name"><a class="product-name-link" href="${escapeHtml(seoUrl)}">${escapeHtml(product.name)}</a></h3>`
+              : `<h3 class="product-name" data-action="quickview" data-id="${escapeHtml(product.id)}">${escapeHtml(product.name)}</h3>`
+          }
           <p class="product-notes-line">${escapeHtml(product.shortNotes)}</p>
+          ${
+            seoUrl
+              ? `<a class="product-page-micro-link" href="${escapeHtml(seoUrl)}">Пълна страница на продукта →</a>`
+              : ""
+          }
 
           <div class="product-footer">
             ${
@@ -514,20 +539,21 @@
     const stockMeta = getStockDisplayMeta(rug);
     const inStock = stockMeta.inStock;
     const hasDiscount = Number(rug.oldPriceEur || 0) > Number(rug.priceEur || 0);
+    const seoUrl = getProductSeoUrl(rug);
     return `
       <article class="featured-rug-showcase" data-product-card="${escapeHtml(rug.id)}">
         <div class="rug-gallery-trio">
           <div class="rug-gallery-frame main-frame" data-action="quickview" data-id="${escapeHtml(rug.id)}" data-img="${escapeHtml(rug.image)}">
-            <img src="${escapeHtml(rug.image)}" alt="${escapeHtml(rug.name)} — цял вид" decoding="async" />
+            <img src="${escapeHtml(rug.image)}" alt="${escapeHtml(rug.name)} — цял вид" width="864" height="1152" loading="lazy" decoding="async" />
             <span class="rug-angle-caption">1. Цял вид в студио</span>
           </div>
           <div class="rug-gallery-stack">
             <div class="rug-gallery-frame" data-action="quickview" data-id="${escapeHtml(rug.id)}" data-img="${escapeHtml(rug.detailImage || rug.image)}">
-              <img src="${escapeHtml(rug.detailImage || rug.image)}" alt="${escapeHtml(rug.name)} — детайл на кадифето и ресните" decoding="async" />
+              <img src="${escapeHtml(rug.detailImage || rug.image)}" alt="${escapeHtml(rug.name)} — детайл на кадифето и ресните" width="864" height="1152" loading="lazy" decoding="async" />
               <span class="rug-angle-caption">2. Мек микроплюш &amp; ресни</span>
             </div>
             <div class="rug-gallery-frame" data-action="quickview" data-id="${escapeHtml(rug.id)}" data-img="${escapeHtml(rug.backingImage || rug.image)}">
-              <img src="${escapeHtml(rug.backingImage || rug.image)}" alt="${escapeHtml(rug.name)} — противоплъзгащ гръб със силиконови точки" decoding="async" />
+              <img src="${escapeHtml(rug.backingImage || rug.image)}" alt="${escapeHtml(rug.name)} — противоплъзгащ гръб със силиконови точки" width="864" height="1152" loading="lazy" decoding="async" />
               <span class="rug-angle-caption">3. Противоплъзгащ гръб</span>
             </div>
           </div>
@@ -535,8 +561,17 @@
 
         <div class="rug-showcase-body">
           <span class="eyebrow-label" style="margin-bottom:4px;">${escapeHtml(inStock ? rug.badge : "Изчерпан в момента")}</span>
-          <h3 class="rug-showcase-title">${escapeHtml(rug.name)}</h3>
+          <h3 class="rug-showcase-title">${
+            seoUrl
+              ? `<a class="product-name-link" href="${escapeHtml(seoUrl)}">${escapeHtml(rug.name)}</a>`
+              : escapeHtml(rug.name)
+          }</h3>
           <p class="rug-showcase-desc">${escapeHtml(rug.description)}</p>
+          ${
+            seoUrl
+              ? `<p style="margin:-8px 0 14px;"><a class="product-page-micro-link" href="${escapeHtml(seoUrl)}">Виж пълната страница на килима (сеждаде) →</a></p>`
+              : ""
+          }
 
           <div class="specs-box" style="margin:0 0 16px;">
             <div class="spec-row">
@@ -1776,6 +1811,36 @@
     try {
       window.NurCloud?.getOrCaptureTrafficAttribution?.();
       const params = new URLSearchParams(window.location.search || "");
+
+      const searchParam = (params.get("q") || "").trim();
+      if (searchParam) {
+        state.searchQuery = searchParam;
+        const inp = document.getElementById("catalog-search-input");
+        if (inp) inp.value = searchParam;
+        renderCatalog();
+        setTimeout(() => {
+          document.getElementById("catalog-section")?.scrollIntoView({ behavior: "smooth" });
+        }, 120);
+      }
+
+      const addParam = (params.get("add") || "").trim();
+      if (addParam) {
+        const matchedAdd = resolveProductFromDeepLink(addParam);
+        if (matchedAdd) {
+          addToCart(matchedAdd.id, 1);
+        }
+      }
+
+      const openCheckout = params.get("checkout") === "1" || params.get("order") === "1";
+      if (openCheckout) {
+        setTimeout(() => {
+          openCartDrawer();
+          const body = document.getElementById("cart-drawer-body");
+          if (body) body.scrollTop = 0;
+        }, 140);
+        return;
+      }
+
       const pRaw = (params.get("product") || params.get("p") || "").trim().toLowerCase();
       if (!pRaw) return;
 

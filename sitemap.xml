@@ -1,8 +1,196 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://nurpazar.com/</loc>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/hero-musk-collection.jpg</image:loc>
+      <image:title>Нур Пазар — Арабски Муск Парфюми Al-Rehab 6 ml</image:title>
+      <image:caption>Колекция оригинални безалкохолни рол-он парфюми за мазане Al-Rehab Crown Perfumes 6 ml</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/rug-real-main.jpg</image:loc>
+      <image:title>Кадифен Килим Сеждаде 70×110 см с противоплъзгащ гръб</image:title>
+      <image:caption>Мек кремав микроплюш молитвен килим (сеждаде) със силиконова противоплъзгаща основа и златисти ресни</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://nurpazar.com/musk-parfumi/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/choco-musk.jpg</image:loc>
+      <image:title>Al-Rehab Choco Musk (Шоко Муск)</image:title>
+      <image:caption>Al-Rehab Choco Musk (Шоко Муск) — Млечен шоколад, бурбонска ванилия, канела и мек бял мускус</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/musk-al-madinah.jpg</image:loc>
+      <image:title>Al-Rehab Musk Al Madinah (Муск Ал Медина)</image:title>
+      <image:caption>Al-Rehab Musk Al Madinah (Муск Ал Медина) — Чист медински мускус, благородно сандалово дърво и лека свежест</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/white-musk.jpg</image:loc>
+      <image:title>Al-Rehab White Musk (Бял Муск)</image:title>
+      <image:caption>Al-Rehab White Musk (Бял Муск) — Кристално чист бял мускус, памучна свежест, мека пудра и деликатни бели цветя</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/zahrat-hawaii.jpg</image:loc>
+      <image:title>Al-Rehab Zahrat Hawaii (Захрат Хавай)</image:title>
+      <image:caption>Al-Rehab Zahrat Hawaii (Захрат Хавай) — Тропически кокос, сочен ананас, екзотични цветя и карамел</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/diala.jpg</image:loc>
+      <image:title>Al-Rehab Diala (Диала)</image:title>
+      <image:caption>Al-Rehab Diala (Диала) — Нежни цветни листенца, пудрена ванилия и копринен розов мускус</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/strovolos.jpg</image:loc>
+      <image:title>Al-Rehab Strovolos (Струволос)</image:title>
+      <image:caption>Al-Rehab Strovolos (Струволос) — Свежи цитруси, ароматна лавандула, кедрово дърво и чист мускус</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/diwan.jpg</image:loc>
+      <image:title>Al-Rehab Diwan (Диван)</image:title>
+      <image:caption>Al-Rehab Diwan (Диван) — Топъл ориенталски мускус, фини подправки, кехлибар и дървесни нотки</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/al-rehab-blue.jpg</image:loc>
+      <image:title>Al-Rehab Blue (Блу Ал-Рехаб)</image:title>
+      <image:caption>Al-Rehab Blue (Блу Ал-Рехаб) — Хладна морска свежест, бергамот, амбър и чист мъжки мускус</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://nurpazar.com/kilimi-sejdade/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/rug-real-main.jpg</image:loc>
+      <image:title>Кадифен Килим Сеждаде с Противоплъзгаща Основа</image:title>
+      <image:caption>Кадифен килим сеждаде 70×110 см — цял вид</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/rug-real-detail.jpg</image:loc>
+      <image:title>Кадифен Килим Сеждаде с Противоплъзгаща Основа</image:title>
+      <image:caption>Детайл на мекия микроплюш, овърлог канта и златистите ресни</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/rug-real-backing.jpg</image:loc>
+      <image:title>Кадифен Килим Сеждаде с Противоплъзгаща Основа</image:title>
+      <image:caption>Тъмна противоплъзгаща основа със силиконови точки против пързаляне</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://nurpazar.com/produkt/al-rehab-choco-musk/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/choco-musk.jpg</image:loc>
+      <image:title>Al-Rehab Choco Musk (Шоко Муск)</image:title>
+      <image:caption>Al-Rehab Choco Musk (Шоко Муск) — Млечен шоколад, бурбонска ванилия, канела и мек бял мускус</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://nurpazar.com/produkt/al-rehab-musk-al-madinah/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/musk-al-madinah.jpg</image:loc>
+      <image:title>Al-Rehab Musk Al Madinah (Муск Ал Медина)</image:title>
+      <image:caption>Al-Rehab Musk Al Madinah (Муск Ал Медина) — Чист медински мускус, благородно сандалово дърво и лека свежест</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://nurpazar.com/produkt/al-rehab-white-musk/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/white-musk.jpg</image:loc>
+      <image:title>Al-Rehab White Musk (Бял Муск)</image:title>
+      <image:caption>Al-Rehab White Musk (Бял Муск) — Кристално чист бял мускус, памучна свежест, мека пудра и деликатни бели цветя</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://nurpazar.com/produkt/al-rehab-zahrat-hawaii/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/zahrat-hawaii.jpg</image:loc>
+      <image:title>Al-Rehab Zahrat Hawaii (Захрат Хавай)</image:title>
+      <image:caption>Al-Rehab Zahrat Hawaii (Захрат Хавай) — Тропически кокос, сочен ананас, екзотични цветя и карамел</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://nurpazar.com/produkt/al-rehab-diala/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/diala.jpg</image:loc>
+      <image:title>Al-Rehab Diala (Диала)</image:title>
+      <image:caption>Al-Rehab Diala (Диала) — Нежни цветни листенца, пудрена ванилия и копринен розов мускус</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://nurpazar.com/produkt/al-rehab-strovolos/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/strovolos.jpg</image:loc>
+      <image:title>Al-Rehab Strovolos (Струволос)</image:title>
+      <image:caption>Al-Rehab Strovolos (Струволос) — Свежи цитруси, ароматна лавандула, кедрово дърво и чист мускус</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://nurpazar.com/produkt/al-rehab-diwan/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/diwan.jpg</image:loc>
+      <image:title>Al-Rehab Diwan (Диван)</image:title>
+      <image:caption>Al-Rehab Diwan (Диван) — Топъл ориенталски мускус, фини подправки, кехлибар и дървесни нотки</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://nurpazar.com/produkt/al-rehab-blue/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/al-rehab-blue.jpg</image:loc>
+      <image:title>Al-Rehab Blue (Блу Ал-Рехаб)</image:title>
+      <image:caption>Al-Rehab Blue (Блу Ал-Рехаб) — Хладна морска свежест, бергамот, амбър и чист мъжки мускус</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://nurpazar.com/produkt/kadifen-kilim-sejdade/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/rug-real-main.jpg</image:loc>
+      <image:title>Кадифен Килим (Сеждаде) с Противоплъзгаща Основа</image:title>
+      <image:caption>Кадифен килим сеждаде 70×110 см — цял вид</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/rug-real-detail.jpg</image:loc>
+      <image:title>Кадифен Килим (Сеждаде) с Противоплъзгаща Основа</image:title>
+      <image:caption>Детайл на мекия микроплюш, овърлог канта и златистите ресни</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://nurpazar.com/images/rug-real-backing.jpg</image:loc>
+      <image:title>Кадифен Килим (Сеждаде) с Противоплъзгаща Основа</image:title>
+      <image:caption>Тъмна противоплъзгаща основа със силиконови точки против пързаляне</image:caption>
+    </image:image>
   </url>
 </urlset>

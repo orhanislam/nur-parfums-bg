@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -1145,7 +1145,18 @@ ALLOWED_STATIC_FILES = {
     "admin.js",
     "manifest.webmanifest",
     "robots.txt",
+    "sitemap.xml",
+    "favicon.ico",
 }
+
+
+@app.middleware("http")
+async def protect_mirror_from_duplicate_indexing(request: Request, call_next):
+    response = await call_next(request)
+    host = (request.headers.get("host") or "").lower()
+    if host.endswith(".hf.space") or "huggingface.co" in host:
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return response
 
 
 @app.get("/")
@@ -1153,10 +1164,48 @@ async def serve_index():
     return FileResponse(ROOT_DIR / "index.html")
 
 
+@app.get("/robots.txt")
+async def serve_robots_txt(request: Request):
+    host = (request.headers.get("host") or "").lower()
+    if host.endswith(".hf.space") or "huggingface.co" in host:
+        return PlainTextResponse("User-agent: *\nDisallow: /\n")
+    return FileResponse(ROOT_DIR / "robots.txt", media_type="text/plain; charset=utf-8")
+
+
 @app.get("/admin")
 @app.get("/admin/")
 async def serve_admin_short():
     return FileResponse(ROOT_DIR / "admin.html")
+
+
+@app.get("/musk-parfumi")
+@app.get("/musk-parfumi/")
+async def serve_category_musk():
+    target = ROOT_DIR / "musk-parfumi" / "index.html"
+    if target.is_file():
+        return FileResponse(target)
+    return FileResponse(ROOT_DIR / "404.html", status_code=404)
+
+
+@app.get("/kilimi-sejdade")
+@app.get("/kilimi-sejdade/")
+async def serve_category_rugs():
+    target = ROOT_DIR / "kilimi-sejdade" / "index.html"
+    if target.is_file():
+        return FileResponse(target)
+    return FileResponse(ROOT_DIR / "404.html", status_code=404)
+
+
+@app.get("/produkt/{slug}")
+@app.get("/produkt/{slug}/")
+async def serve_product_page(slug: str):
+    if slug and all(ch.isalnum() or ch == "-" for ch in slug):
+        target = ROOT_DIR / "produkt" / slug / "index.html"
+        if target.is_file():
+            return FileResponse(target)
+    if (ROOT_DIR / "404.html").is_file():
+        return FileResponse(ROOT_DIR / "404.html", status_code=404)
+    return JSONResponse({"detail": "Not found"}, status_code=404)
 
 
 @app.get("/{filename}")
