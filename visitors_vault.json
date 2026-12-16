@@ -2,7 +2,7 @@
   "version": 1,
   "curve": "P-256",
   "publicKeyRawB64": "BCgv84t1rVsOWNeiJrWtaxsby8ZK7zWo9xu3yxGVWeuVA4PTnZcW20Exgg2U9bH275VYB4ZwmdP/3IVX/Rw4Q70=",
-  "totalArchivedCount": 60,
+  "totalArchivedCount": 61,
   "dailyRollups": {},
   "archivedVisits": [
     {
@@ -544,6 +544,15 @@
       "epk": "BCgGGFAeX2sT59M2PnXtUTL13SUMgeRz+MwWAm9o4vWHJUmic+TZbQYh2l8New7D8v4iSzVQvU7Iar/wQl3KA8E=",
       "iv": "ivkRDrSO2olVAv5N",
       "ct": "Sn6P6ziVzOPFna4g0QkpORuHrWwDP0GBODhY2jSJWucEMaY/E9c4hth7AcjXVdMhJLUlG7M7MuvCvJ6yAnfctR6zGHeVi5w/wzxqb9PsevdMa9U/oeWG21zf2vg00lMZOinPCsTt+y06oYEN4XcLN77JaLB543P6LEoa2nipENmBxveJMSsnmkn9M4+GdzQC74FW8srmCvyfmgAOo6M8oaExy1c42gs87bwSRYRuua8IVDlD5x8jo7V+HNVBZ5+rdKdAk8ZzUAkbzvblxLdjxEoUf8IyVmcMe71qUhQDOzNmCz3p4WNCL+S9Eb/6bkK6lMjF9MGNEF5cXqSBixFFOFoL+/PbMubTEYs/umO6eCCq+ZWhDTZdt2fevckhSRDNnkaz9BoUqhWTqq2s9Q3tN/yui3yWAG9Q0OTnaR8KRtV+483TAJrt0HDzdhEpWJCbuqVUX6HnbI+dPwwpyu56+lJ5IaLhwgYJm2Fs+yZlWenjESpk8Q21ddRdh6Y="
+    },
+    {
+      "id": "vis_1797418572082_81ce9c",
+      "ts": 1797418572082,
+      "d": "2026-12-16",
+      "k": "p256",
+      "epk": "BEkNu/muJBg9AnVzBACROv2UNpJ40aqz1cGkaTZf9sgZo4dkwP7KFg3+IL6fNrL2QejBlKDj5DwBaSYkVrh/66I=",
+      "iv": "TY/WxoL6UQdn4/QC",
+      "ct": "PlefJy593UmNdqwGt0vrBKbzLrwQakBbUvfeOb4800FW1CqHsH2MG5RIRCYVQgx2MLWHSVOxWeusx6hiKl6CrAYfTa2uc2SKZedLCg/2HxfC0t0IL0U0RV/P23izTx1HqiihPoFubgHzKa8zHmuPgDsESS0PhbuYTBLfrNycg+VitIljKBmAA5l5i3YMcO4fw9SELzjzJ2TeSIL0LxqaSOqJZdYbUTM61C3aF+ryp7M24yneJpGKUehw3AHvj1ZIGGTysSnLePvpUXa4/++uwk17Z+/exOS1PkEY2nSQakWtcGru+Jr+CGuOG06H8fM5+HkDrsm5N2cA+Vxm3UWJ/9cS9f4A4dRM2CkDZiIO4Hq0C3/uw/z4GnTJiBj02HQXrfhGQl6hAWyCndWNXQZcw8aZHji1NU8r8LOc424SxphWj8t1zQs7lRhn8oBo/dPODq1JLh84rmFXbYZJPPwjx9WigCp2F0EgICPG3u1BhiqyDBtJ0yJynMYx1Cu0CEPzag=="
     }
   ],
   "archivedRules": [
