@@ -20,7 +20,7 @@ jobs:
       - name: Merge chunked E2EE orders and cookieless E2EE visitor logs into permanent vault
         run: |
           python3 - << 'PY'
-          import json, urllib.request
+          import base64, hashlib, json, time, urllib.request
           from pathlib import Path
 
           EVENTS_IDX_ID = "ff808181a2289a8e01a270735e852804"
@@ -31,6 +31,122 @@ jobs:
           BASE_URL = "https://api.restful-api.dev/objects"
           PUBLIC_KEY_B64 = "BCgv84t1rVsOWNeiJrWtaxsby8ZK7zWo9xu3yxGVWeuVA4PTnZcW20Exgg2U9bH275VYB4ZwmdP/3IVX/Rw4Q70="
           MAX_HOT_VISITS = 15000
+          MAX_FUTURE_SKEW_MS = 5 * 60 * 1000
+          NOW_MS = int(time.time() * 1000)
+
+          # --- Pure-Python NIST P-256 ECDSA (SHA-256) Verifier (zero external dependencies) ---
+          _P256_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+          _P256_A = _P256_P - 3
+          _P256_B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+          _P256_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+          _P256_G = (
+              0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296,
+              0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5,
+          )
+
+          def _p256_add(p1, p2):
+              if p1 is None:
+                  return p2
+              if p2 is None:
+                  return p1
+              x1, y1 = p1
+              x2, y2 = p2
+              if x1 == x2:
+                  if (y1 + y2) % _P256_P == 0:
+                      return None
+                  lam = ((3 * x1 * x1 + _P256_A) * pow(2 * y1, -1, _P256_P)) % _P256_P
+              else:
+                  lam = ((y2 - y1) * pow(x2 - x1, -1, _P256_P)) % _P256_P
+              x3 = (lam * lam - x1 - x2) % _P256_P
+              y3 = (lam * (x1 - x3) - y1) % _P256_P
+              return (x3, y3)
+
+          def _p256_mul(k, pt):
+              res = None
+              addend = pt
+              while k > 0:
+                  if k & 1:
+                      res = _p256_add(res, addend)
+                  addend = _p256_add(addend, addend)
+                  k >>= 1
+              return res
+
+          def _decode_p256_pub(b64_str):
+              raw = base64.b64decode(b64_str)
+              if len(raw) != 65 or raw[0] != 4:
+                  raise ValueError("Invalid uncompressed P-256 public key")
+              x = int.from_bytes(raw[1:33], "big")
+              y = int.from_bytes(raw[33:65], "big")
+              if (y * y - (x * x * x + _P256_A * x + _P256_B)) % _P256_P != 0:
+                  raise ValueError("Public key point not on P-256 curve")
+              return (x, y)
+
+          _STORE_PUB_PT = _decode_p256_pub(PUBLIC_KEY_B64)
+
+          def verify_admin_ecdsa(message_str, sig_b64):
+              if not isinstance(sig_b64, str) or not sig_b64:
+                  return False
+              try:
+                  sig = base64.b64decode(sig_b64)
+                  if len(sig) != 64:
+                      return False
+                  r = int.from_bytes(sig[:32], "big")
+                  s = int.from_bytes(sig[32:], "big")
+                  if not (1 <= r < _P256_N and 1 <= s < _P256_N):
+                      return False
+                  z = int.from_bytes(hashlib.sha256(message_str.encode("utf-8")).digest(), "big")
+                  w = pow(s, -1, _P256_N)
+                  u1 = (z * w) % _P256_N
+                  u2 = (r * w) % _P256_N
+                  pt = _p256_add(_p256_mul(u1, _P256_G), _p256_mul(u2, _STORE_PUB_PT))
+                  return pt is not None and (pt[0] % _P256_N) == r
+              except Exception:
+                  return False
+
+          def _normalize_canonical(val):
+              if isinstance(val, bool) or val is None:
+                  return val
+              if isinstance(val, float):
+                  return int(val) if val.is_integer() else val
+              if isinstance(val, list):
+                  return [_normalize_canonical(v) for v in val]
+              if isinstance(val, dict):
+                  return {k: _normalize_canonical(v) for k, v in val.items()}
+              return val
+
+          def canonical_json(val):
+              return json.dumps(_normalize_canonical(val), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+          def normalize_catalog_settings(raw):
+              src = raw if isinstance(raw, dict) else {}
+              mode = src.get("stockDisplayMode")
+              if mode not in ("exact", "low_only", "status_only"):
+                  mode = "exact"
+              try:
+                  thresh = int(src.get("lowStockThreshold", 3))
+              except Exception:
+                  thresh = 3
+              if thresh < 1 or thresh > 100:
+                  thresh = 3
+              return {"stockDisplayMode": mode, "lowStockThreshold": thresh}
+
+          def wrapped_key_signing_message(w):
+              return f"nur_wrap_v1:{w.get('s','')}|{w.get('v','')}|{int(w.get('i') or 0)}|{w.get('c','')}|{1 if w.get('d') else 0}|{int(w.get('t') or 0)}"
+
+          def catalog_snapshot_signing_message(updated_at, body):
+              clean = {
+                  "customProducts": body.get("customProducts") if isinstance(body.get("customProducts"), list) else [],
+                  "productOverrides": body.get("productOverrides") if isinstance(body.get("productOverrides"), dict) else {},
+                  "catalogSettings": normalize_catalog_settings(body.get("catalogSettings")),
+              }
+              return f"nur_cat_v1:{int(updated_at)}|{canonical_json(clean)}"
+
+          def catalog_overrides_signing_message(updated_at, overrides, settings):
+              clean = {
+                  "productOverrides": overrides if isinstance(overrides, dict) else {},
+                  "catalogSettings": normalize_catalog_settings(settings),
+              }
+              return f"nur_cat_ov_v1:{int(updated_at)}|{canonical_json(clean)}"
 
           vault_path = Path("encrypted_vault.json")
           vault = json.loads(vault_path.read_text(encoding="utf-8"))
@@ -112,7 +228,7 @@ jobs:
                           continue
                       msg_str = outer.get("message") if isinstance(outer, dict) and isinstance(outer.get("message"), str) else line
                       payload = json.loads(msg_str)
-                      if isinstance(payload, dict) and payload.get("type") in ("catalog_snapshot", "catalog_overrides"):
+                      if isinstance(payload, dict) and payload.get("type") in ("catalog_snapshot", "catalog_overrides", "stock_decrement"):
                           updates.append(payload)
                   except Exception:
                       pass
@@ -147,9 +263,17 @@ jobs:
               root = get_obj_data(EVENTS_IDX_ID) or {}
               relay_w = root.get("w")
               cur_w = vault.get("wrappedPrivateKey") or {}
-              if relay_w and int(relay_w.get("t", 0)) > int(cur_w.get("t", 0)):
-                  vault["wrappedPrivateKey"] = relay_w
-                  orders_changed = True
+              if (
+                  isinstance(relay_w, dict)
+                  and relay_w.get("sig")
+                  and int(relay_w.get("t", 0)) > int(cur_w.get("t", 0))
+                  and int(relay_w.get("t", 0)) <= NOW_MS + MAX_FUTURE_SKEW_MS
+              ):
+                  if verify_admin_ecdsa(wrapped_key_signing_message(relay_w), relay_w.get("sig")):
+                      vault["wrappedPrivateKey"] = relay_w
+                      orders_changed = True
+                  else:
+                      print("⚠️ Rejected unsigned or invalidly signed wrappedPrivateKey from public relay.")
 
               page = root
               depth = 0
@@ -182,7 +306,7 @@ jobs:
 
               if root.get("e") or root.get("s") or root.get("p"):
                   put_obj_data(EVENTS_IDX_ID, "nur_e2ee_idx_v2", {
-                      "w": root.get("w"),
+                      "w": vault.get("wrappedPrivateKey"),
                       "e": [],
                       "s": [],
                       "p": None,
@@ -190,50 +314,105 @@ jobs:
           except Exception as exc:
               print("Events index sync skipped:", exc)
 
-          # 1C. Compact Public Catalog & Warehouse Stock (Relay + live ntfy stream)
+          # 1C. Compact Public Catalog & Warehouse Stock (ECDSA-verified admin updates + bounded stock decrements)
           try:
               cat_ptr = get_obj_data(CATALOG_IDX_ID) or {}
               cur_cat = vault.get("publicCatalog") or {}
-              if cat_ptr.get("h") and int(cat_ptr.get("t", 0)) > int(cur_cat.get("updatedAt", 0)):
+              ptr_ts = int(cat_ptr.get("t", 0) or 0)
+              if cat_ptr.get("h") and ptr_ts > int(cur_cat.get("updatedAt", 0)) and ptr_ts <= NOW_MS + MAX_FUTURE_SKEW_MS:
                   cat_payload = read_chunked(cat_ptr["h"])
-                  if isinstance(cat_payload, dict):
-                      vault["publicCatalog"] = {
-                          "customProducts": cat_payload.get("customProducts", []),
-                          "productOverrides": cat_payload.get("productOverrides", {}),
-                          "catalogSettings": cat_payload.get("catalogSettings", {}),
-                          "updatedAt": int(cat_ptr["t"]),
-                      }
-                      orders_changed = True
+                  if isinstance(cat_payload, dict) and cat_payload.get("adminSig"):
+                      if verify_admin_ecdsa(catalog_snapshot_signing_message(ptr_ts, cat_payload), cat_payload.get("adminSig")):
+                          vault["publicCatalog"] = {
+                              "customProducts": cat_payload.get("customProducts", []),
+                              "productOverrides": cat_payload.get("productOverrides", {}),
+                              "catalogSettings": normalize_catalog_settings(cat_payload.get("catalogSettings")),
+                              "updatedAt": ptr_ts,
+                          }
+                          orders_changed = True
+                      else:
+                          print("⚠️ Rejected forged catalog payload from public relay.")
           except Exception as exc:
               print("Catalog index sync skipped:", exc)
 
           try:
+              applied_dec_ids = list(vault.get("appliedStockDecrements") or [])
+              applied_dec_set = set(applied_dec_ids)
               for upd in poll_ntfy_catalog(CATALOG_TOPIC):
                   cur_cat = vault.get("publicCatalog") or {}
-                  cur_ts = int(cur_cat.get("updatedAt", 0))
+                  cur_ts = int(cur_cat.get("updatedAt", 0) or 0)
                   upd_ts = int(upd.get("updatedAt") or upd.get("ts") or 0)
+                  if upd_ts <= 0 or upd_ts > NOW_MS + MAX_FUTURE_SKEW_MS:
+                      continue
                   if upd.get("type") == "catalog_snapshot" and isinstance(upd.get("catalog"), dict) and upd_ts > cur_ts:
                       snap = upd["catalog"]
-                      vault["publicCatalog"] = {
-                          "customProducts": snap.get("customProducts", []),
-                          "productOverrides": snap.get("productOverrides", {}),
-                          "catalogSettings": snap.get("catalogSettings", {}),
-                          "updatedAt": upd_ts,
-                      }
-                      orders_changed = True
+                      if verify_admin_ecdsa(catalog_snapshot_signing_message(upd_ts, snap), upd.get("adminSig")):
+                          vault["publicCatalog"] = {
+                              "customProducts": snap.get("customProducts", []),
+                              "productOverrides": snap.get("productOverrides", {}),
+                              "catalogSettings": normalize_catalog_settings(snap.get("catalogSettings")),
+                              "updatedAt": upd_ts,
+                          }
+                          orders_changed = True
+                      else:
+                          print("⚠️ Rejected unverified ntfy catalog_snapshot.")
                   elif upd.get("type") == "catalog_overrides" and upd_ts > cur_ts:
-                      merged_ov = upd.get("productOverrides") or {}
-                      custom_list = list(cur_cat.get("customProducts") or [])
-                      for cp in custom_list:
-                          if isinstance(cp, dict) and cp.get("id") in merged_ov:
-                              cp.update(merged_ov[cp["id"]])
-                      vault["publicCatalog"] = {
-                          "customProducts": custom_list,
-                          "productOverrides": merged_ov,
-                          "catalogSettings": upd.get("catalogSettings") or cur_cat.get("catalogSettings") or {},
-                          "updatedAt": upd_ts,
-                      }
-                      orders_changed = True
+                      if verify_admin_ecdsa(
+                          catalog_overrides_signing_message(upd_ts, upd.get("productOverrides"), upd.get("catalogSettings")),
+                          upd.get("adminSig"),
+                      ):
+                          merged_ov = upd.get("productOverrides") or {}
+                          custom_list = list(cur_cat.get("customProducts") or [])
+                          for cp in custom_list:
+                              if isinstance(cp, dict) and cp.get("id") in merged_ov:
+                                  cp.update(merged_ov[cp["id"]])
+                          vault["publicCatalog"] = {
+                              "customProducts": custom_list,
+                              "productOverrides": merged_ov,
+                              "catalogSettings": normalize_catalog_settings(upd.get("catalogSettings") or cur_cat.get("catalogSettings")),
+                              "updatedAt": upd_ts,
+                          }
+                          orders_changed = True
+                      else:
+                          print("⚠️ Rejected unverified ntfy catalog_overrides.")
+                  elif upd.get("type") == "stock_decrement" and upd.get("id") and upd["id"] not in applied_dec_set and upd_ts > cur_ts:
+                      decs = upd.get("decrements")
+                      if isinstance(decs, dict) and cur_cat:
+                          ov_map = cur_cat.setdefault("productOverrides", {})
+                          custom_list = cur_cat.setdefault("customProducts", [])
+                          dec_applied = False
+                          for pid, raw_q in decs.items():
+                              try:
+                                  q = int(raw_q)
+                              except Exception:
+                                  continue
+                              if not isinstance(pid, str) or q < 1 or q > 20:
+                                  continue
+                              cur_ov = ov_map.get(pid) if isinstance(ov_map.get(pid), dict) else {}
+                              cp_match = next((c for c in custom_list if isinstance(c, dict) and c.get("id") == pid), None)
+                              raw_stock = cur_ov.get("stockQty")
+                              if raw_stock is None and cp_match is not None:
+                                  raw_stock = cp_match.get("stockQty")
+                              if raw_stock is None:
+                                  continue
+                              try:
+                                  cur_qty = max(0, int(raw_stock))
+                              except Exception:
+                                  continue
+                              next_qty = max(0, cur_qty - q)
+                              cur_ov["stockQty"] = next_qty
+                              cur_ov["inStock"] = next_qty > 0
+                              ov_map[pid] = cur_ov
+                              if cp_match is not None:
+                                  cp_match["stockQty"] = next_qty
+                                  cp_match["inStock"] = next_qty > 0
+                              dec_applied = True
+                          applied_dec_set.add(upd["id"])
+                          applied_dec_ids.append(upd["id"])
+                          if dec_applied:
+                              vault["publicCatalog"] = cur_cat
+                              vault["appliedStockDecrements"] = applied_dec_ids[-500:]
+                              orders_changed = True
           except Exception as exc:
               print("Catalog ntfy poll skipped:", exc)
 

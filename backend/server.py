@@ -182,6 +182,38 @@ class StoreState:
             logger.error("Failed loading remote snapshot: %s", exc)
             return self.load_local()
 
+    def _merge_remote_conflict(self, remote: Dict[str, Any]) -> None:
+        """Merge remote snapshot changes into local state on 409/422 conflict without dropping orders."""
+        if not isinstance(remote, dict):
+            return
+        local_orders = self.data.setdefault("orders", [])
+        seen_ids = {
+            (o.get("id") or o.get("orderNumber"))
+            for o in local_orders
+            if isinstance(o, dict)
+        }
+        for ro in remote.get("orders") or []:
+            if not isinstance(ro, dict):
+                continue
+            key = ro.get("id") or ro.get("orderNumber")
+            if key and key not in seen_ids:
+                local_orders.append(ro)
+                seen_ids.add(key)
+        local_orders.sort(key=lambda x: str(x.get("createdAtIso") or ""), reverse=True)
+
+        # Preserve any remote-only overrides or custom products not touched locally
+        local_ov = self.data.setdefault("productOverrides", {})
+        for pid, ov in (remote.get("productOverrides") or {}).items():
+            if pid not in local_ov and isinstance(ov, dict):
+                local_ov[pid] = ov
+
+        local_customs = self.data.setdefault("customProducts", [])
+        local_custom_ids = {p.get("id") for p in local_customs if isinstance(p, dict)}
+        for rcp in remote.get("customProducts") or []:
+            if isinstance(rcp, dict) and rcp.get("id") and rcp["id"] not in local_custom_ids:
+                local_customs.append(rcp)
+                local_custom_ids.add(rcp["id"])
+
     async def sync_to_github(self, commit_msg: str = "chore: sync Nur Pazar store state") -> None:
         self.save_local()
         if not GITHUB_PAT or not GITHUB_DB_REPO:
@@ -215,10 +247,19 @@ class StoreState:
 
                         put_resp = await client.put(url, headers=headers, json=payload)
                         if put_resp.status_code in (409, 422) and attempt < 2:
-                            # Refresh remote SHA and retry
+                            # Fetch remote snapshot, merge non-conflicting orders/products, refresh SHA and retry
                             g = await client.get(url, headers=headers)
                             if g.status_code == 200:
-                                self.remote_sha = g.json().get("sha")
+                                body = g.json()
+                                self.remote_sha = body.get("sha")
+                                b64_text = (body.get("content") or "").replace("\n", "")
+                                if b64_text:
+                                    try:
+                                        remote_loaded = json.loads(base64.b64decode(b64_text).decode("utf-8"))
+                                        self._merge_remote_conflict(remote_loaded)
+                                        self.save_local()
+                                    except Exception as merge_exc:
+                                        logger.warning("Remote conflict merge parse warning: %s", merge_exc)
                             await asyncio.sleep(0.4 * (attempt + 1))
                             continue
 
@@ -268,12 +309,20 @@ app.add_middleware(
 def get_client_ip(request: Request) -> str:
     xff = request.headers.get("x-forwarded-for")
     if xff:
-        return xff.split(",")[0].strip()
+        hops = [h.strip() for h in xff.split(",") if h.strip()]
+        if hops:
+            return hops[-1][:80]
     return request.client.host if request.client else "unknown"
 
 
 def check_rate_limit(bucket: Dict[str, List[float]], key: str, max_hits: int, window_sec: float) -> bool:
     now = time.time()
+    if len(bucket) > 500:
+        expired_keys = [
+            k for k, ts_list in bucket.items() if not any(now - t < window_sec for t in ts_list)
+        ]
+        for k in expired_keys:
+            bucket.pop(k, None)
     arr = [t for t in bucket.get(key, []) if now - t < window_sec]
     if len(arr) >= max_hits:
         bucket[key] = arr
@@ -624,18 +673,65 @@ async def api_get_catalog():
 
 EXTRA_ITEM_CART_DISCOUNT_EUR = 2.0
 
+BUILTIN_CATALOG_PRICES: Dict[str, float] = {
+    "al-rehab-choco-musk": 9.0,
+    "al-rehab-musk-al-madinah": 9.0,
+    "al-rehab-white-musk": 9.0,
+    "al-rehab-zahrat-hawaii": 9.0,
+    "al-rehab-diala": 9.0,
+    "al-rehab-strovolos": 9.0,
+    "al-rehab-diwan": 9.0,
+    "al-rehab-blue": 9.0,
+    "rug-cream-copper-gold": 14.0,
+}
 
-@app.post("/api/orders")
-async def api_create_order(payload: OrderCreateIn, request: Request):
-    ip = get_client_ip(request)
-    if not check_rate_limit(STORE.order_attempts, ip, max_hits=20, window_sec=600):
-        raise HTTPException(status_code=429, detail="Твърде много заявки. Моля, опитайте след малко.")
+
+def resolve_canonical_price_eur(product_id: str, client_price_eur: float) -> float:
+    """Resolve authoritative product price on the server so clients cannot spoof 0.01 EUR orders."""
+    pid = (product_id or "").strip()
+    overrides = STORE.data.get("productOverrides") or {}
+    ov = overrides.get(pid)
+    if isinstance(ov, dict) and ov.get("priceEur") is not None:
+        try:
+            ov_price = float(ov["priceEur"])
+            if ov_price > 0:
+                return round(ov_price, 2)
+        except (TypeError, ValueError):
+            pass
+
+    for cp in STORE.data.get("customProducts") or []:
+        if isinstance(cp, dict) and cp.get("id") == pid and cp.get("priceEur") is not None:
+            try:
+                cp_price = float(cp["priceEur"])
+                if cp_price > 0:
+                    return round(cp_price, 2)
+            except (TypeError, ValueError):
+                pass
+
+    if pid in BUILTIN_CATALOG_PRICES:
+        return BUILTIN_CATALOG_PRICES[pid]
+
+    return round(float(client_price_eur), 2)
+
+
+async def _create_order_internal(
+    payload: OrderCreateIn,
+    request: Request,
+    *,
+    effective_source: str,
+    enforce_rate_limit: bool,
+) -> Dict[str, Any]:
+    if enforce_rate_limit:
+        ip = get_client_ip(request)
+        if not check_rate_limit(STORE.order_attempts, ip, max_hits=20, window_sec=600):
+            raise HTTPException(status_code=429, detail="Твърде много заявки. Моля, опитайте след малко.")
 
     order_items: List[Dict[str, Any]] = []
     items_subtotal_eur = 0.0
     total_qty = 0
     for item in payload.items:
-        line_price = round(float(item.priceEur), 2)
+        pid = item.productId.strip()
+        line_price = resolve_canonical_price_eur(pid, float(item.priceEur))
         qty = int(item.qty)
         items_subtotal_eur += line_price * qty
         total_qty += qty
@@ -645,7 +741,7 @@ async def api_create_order(payload: OrderCreateIn, request: Request):
             img_str = "images/choco-musk.jpg?v=3"
         order_items.append(
             {
-                "productId": item.productId.strip(),
+                "productId": pid,
                 "name": item.name.strip(),
                 "subtitle": item.subtitle.strip(),
                 "image": img_str,
@@ -666,7 +762,7 @@ async def api_create_order(payload: OrderCreateIn, request: Request):
     lookup_key = secrets.token_urlsafe(18)
 
     stock_deducted_map: Dict[str, int] = {}
-    if (payload.source or "storefront") != "admin_demo":
+    if effective_source != "admin_demo":
         stock_deducted_map = adjust_server_stock(order_items, direction=-1)
 
     order_obj: Dict[str, Any] = {
@@ -696,7 +792,7 @@ async def api_create_order(payload: OrderCreateIn, request: Request):
         "subtotalBgn": round(subtotal_eur * BGN_PER_EUR, 2),
         "stockDeductedMap": stock_deducted_map,
         "lookupKey": lookup_key,
-        "source": payload.source or "storefront",
+        "source": effective_source,
     }
 
     STORE.data.setdefault("orders", []).insert(0, order_obj)
@@ -706,6 +802,17 @@ async def api_create_order(payload: OrderCreateIn, request: Request):
     # Return public receipt including lookupKey for this customer's browser
     public_order = {k: v for k, v in order_obj.items() if k != "adminNote"}
     return {"ok": True, "order": public_order}
+
+
+@app.post("/api/orders")
+async def api_create_order(payload: OrderCreateIn, request: Request):
+    # Public storefront endpoint always forces source="storefront" (never allow unauthenticated admin_demo bypass)
+    return await _create_order_internal(
+        payload,
+        request,
+        effective_source="storefront",
+        enforce_rate_limit=True,
+    )
 
 
 @app.post("/api/orders/status-check")
@@ -823,8 +930,13 @@ async def api_admin_bootstrap(refresh: int = 0):
 
 @app.post("/api/admin/orders", dependencies=[Depends(require_admin)])
 async def api_admin_create_manual_order(payload: OrderCreateIn, request: Request):
-    payload.source = "admin_manual"
-    return await api_create_order(payload, request)
+    eff_source = "admin_demo" if payload.source == "admin_demo" else "admin_manual"
+    return await _create_order_internal(
+        payload,
+        request,
+        effective_source=eff_source,
+        enforce_rate_limit=False,
+    )
 
 
 @app.patch("/api/admin/orders/{order_id}", dependencies=[Depends(require_admin)])
