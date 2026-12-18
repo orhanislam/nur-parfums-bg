@@ -238,6 +238,99 @@
     };
   }
 
+  let cachedVerifyPublicKey = null;
+
+  function canonicalJson(val) {
+    if (val === null || typeof val !== "object") {
+      return JSON.stringify(val);
+    }
+    if (Array.isArray(val)) {
+      return "[" + val.map((item) => (item === undefined ? "null" : canonicalJson(item))).join(",") + "]";
+    }
+    const keys = Object.keys(val)
+      .filter((k) => val[k] !== undefined)
+      .sort();
+    return (
+      "{" +
+      keys.map((k) => JSON.stringify(k) + ":" + canonicalJson(val[k])).join(",") +
+      "}"
+    );
+  }
+
+  async function getVerifyPublicKey() {
+    if (cachedVerifyPublicKey) return cachedVerifyPublicKey;
+    cachedVerifyPublicKey = await subtle.importKey(
+      "raw",
+      b64ToBytes(CLOUD_CONFIG.publicKeyRawB64),
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["verify"]
+    );
+    return cachedVerifyPublicKey;
+  }
+
+  async function signAdminMessage(messageStr) {
+    if (!unlockedPkcs8B64 || !subtle) return null;
+    try {
+      const signKey = await subtle.importKey(
+        "pkcs8",
+        b64ToBytes(unlockedPkcs8B64),
+        { name: "ECDSA", namedCurve: "P-256" },
+        false,
+        ["sign"]
+      );
+      const sigBuf = await subtle.sign(
+        { name: "ECDSA", hash: "SHA-256" },
+        signKey,
+        new TextEncoder().encode(String(messageStr))
+      );
+      return bytesToB64(sigBuf);
+    } catch {
+      return null;
+    }
+  }
+
+  async function verifyAdminMessage(messageStr, sigB64) {
+    if (!sigB64 || typeof sigB64 !== "string" || !subtle) return false;
+    try {
+      const pubKey = await getVerifyPublicKey();
+      const sigBytes = b64ToBytes(sigB64);
+      if (sigBytes.length !== 64) return false;
+      return await subtle.verify(
+        { name: "ECDSA", hash: "SHA-256" },
+        pubKey,
+        sigBytes,
+        new TextEncoder().encode(String(messageStr))
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function wrappedKeySigningMessage(w) {
+    if (!w || typeof w !== "object") return "";
+    return `nur_wrap_v1:${String(w.s || "")}|${String(w.v || "")}|${Math.trunc(
+      Number(w.i || 0)
+    )}|${String(w.c || "")}|${w.d ? 1 : 0}|${Math.trunc(Number(w.t || 0))}`;
+  }
+
+  function catalogSnapshotSigningMessage(updatedAt, catalogBody) {
+    const cleanBody = {
+      customProducts: Array.isArray(catalogBody?.customProducts) ? catalogBody.customProducts : [],
+      productOverrides: catalogBody?.productOverrides || {},
+      catalogSettings: normalizeCatalogSettings(catalogBody?.catalogSettings),
+    };
+    return `nur_cat_v1:${Math.trunc(Number(updatedAt || 0))}|${canonicalJson(cleanBody)}`;
+  }
+
+  function catalogOverridesSigningMessage(updatedAt, productOverrides, catalogSettings) {
+    const cleanBody = {
+      productOverrides: productOverrides || {},
+      catalogSettings: normalizeCatalogSettings(catalogSettings),
+    };
+    return `nur_cat_ov_v1:${Math.trunc(Number(updatedAt || 0))}|${canonicalJson(cleanBody)}`;
+  }
+
   async function decryptEventEnvelope(privKey, env) {
     if (!env || env.k !== "p256" || !env.epk || !env.iv || !env.ct) return null;
     const ephPub = await subtle.importKey(
@@ -556,20 +649,36 @@
     }
   }
 
+  const MAX_FUTURE_CLOCK_SKEW_MS = 5 * 60 * 1000;
+
   async function resolveActiveWrappedKey(vaultOpt, relayWrappedOpt) {
     const candidates = [CLOUD_CONFIG.fallbackWrappedPrivateKey];
     const vault = vaultOpt !== undefined ? vaultOpt : await fetchVaultArchive();
     if (vault && vault.wrappedPrivateKey && vault.wrappedPrivateKey.c) {
       candidates.push(vault.wrappedPrivateKey);
     }
+    let untrustedRelayWrap = null;
     if (relayWrappedOpt !== undefined) {
-      if (relayWrappedOpt && relayWrappedOpt.c) candidates.push(relayWrappedOpt);
+      if (relayWrappedOpt && relayWrappedOpt.c) untrustedRelayWrap = relayWrappedOpt;
     } else {
       try {
         const root = await getRelayObj(CLOUD_CONFIG.eventsIndexId, true);
-        if (root && root.w && root.w.c) candidates.push(root.w);
+        if (root && root.w && root.w.c) untrustedRelayWrap = root.w;
       } catch {
         // fallback to vault
+      }
+    }
+    // Untrusted public relay wrappedPrivateKey MUST carry a valid Admin ECDSA P-256 signature & non-future timestamp
+    if (untrustedRelayWrap && untrustedRelayWrap.sig) {
+      const ts = Number(untrustedRelayWrap.t || 0);
+      if (ts > 0 && ts <= Date.now() + MAX_FUTURE_CLOCK_SKEW_MS) {
+        const sigOk = await verifyAdminMessage(
+          wrappedKeySigningMessage(untrustedRelayWrap),
+          untrustedRelayWrap.sig
+        );
+        if (sigOk) {
+          candidates.push(untrustedRelayWrap);
+        }
       }
     }
     candidates.sort((a, b) => Number(b.t || 0) - Number(a.t || 0));
@@ -606,7 +715,9 @@
           const payload = JSON.parse(msgStr);
           if (
             payload &&
-            (payload.type === "catalog_snapshot" || payload.type === "catalog_overrides")
+            (payload.type === "catalog_snapshot" ||
+              payload.type === "catalog_overrides" ||
+              payload.type === "stock_decrement")
           ) {
             updates.push(payload);
           }
@@ -621,13 +732,22 @@
     }
   }
 
-  async function publishNtfyCatalogUpdate(nextCatalog) {
+  async function publishNtfyCatalogUpdate(nextCatalog, adminSig, overridesSig) {
     if (!CLOUD_CONFIG.catalogTopic) return false;
     try {
+      const cleanCat = {
+        customProducts: Array.isArray(nextCatalog.customProducts)
+          ? nextCatalog.customProducts
+          : [],
+        productOverrides: nextCatalog.productOverrides || {},
+        catalogSettings: normalizeCatalogSettings(nextCatalog.catalogSettings),
+        updatedAt: nextCatalog.updatedAt,
+      };
       const fullMsg = JSON.stringify({
         type: "catalog_snapshot",
         updatedAt: nextCatalog.updatedAt,
-        catalog: nextCatalog,
+        catalog: cleanCat,
+        ...(adminSig ? { adminSig } : {}),
       });
       const bodyStr =
         fullMsg.length <= 3700
@@ -635,8 +755,9 @@
           : JSON.stringify({
               type: "catalog_overrides",
               updatedAt: nextCatalog.updatedAt,
-              productOverrides: nextCatalog.productOverrides || {},
-              catalogSettings: nextCatalog.catalogSettings || DEFAULT_CATALOG_SETTINGS,
+              productOverrides: cleanCat.productOverrides,
+              catalogSettings: cleanCat.catalogSettings,
+              ...(overridesSig ? { adminSig: overridesSig } : {}),
             });
       if (bodyStr.length > 3950) return false;
       const resp = await fetch(`https://ntfy.sh/${CLOUD_CONFIG.catalogTopic}`, {
@@ -648,6 +769,65 @@
       return resp.ok;
     } catch {
       return false;
+    }
+  }
+
+  async function publishStorefrontStockDecrement(qtyByProd) {
+    if (!CLOUD_CONFIG.catalogTopic || !qtyByProd || typeof qtyByProd !== "object") return false;
+    const cleanDec = {};
+    for (const [pid, rawQ] of Object.entries(qtyByProd)) {
+      const q = Math.floor(Number(rawQ || 0));
+      if (pid && q >= 1 && q <= 20) {
+        cleanDec[String(pid).slice(0, 100)] = q;
+      }
+    }
+    if (Object.keys(cleanDec).length === 0) return false;
+    try {
+      const msg = JSON.stringify({
+        type: "stock_decrement",
+        id: `sd_${Date.now()}_${randomHex(4)}`,
+        ts: Date.now(),
+        decrements: cleanDec,
+      });
+      const resp = await fetch(`https://ntfy.sh/${CLOUD_CONFIG.catalogTopic}`, {
+        method: "POST",
+        credentials: "omit",
+        cache: "no-store",
+        keepalive: true,
+        body: msg,
+      });
+      return resp.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function applyBoundedStockDecrementToCatalog(cat, decrements) {
+    if (!cat || !decrements || typeof decrements !== "object") return;
+    cat.productOverrides = cat.productOverrides || {};
+    for (const [pid, rawQ] of Object.entries(decrements)) {
+      const q = Math.floor(Number(rawQ || 0));
+      if (!pid || q < 1 || q > 20) continue;
+      const curOv = cat.productOverrides[pid] || {};
+      const customItem = (cat.customProducts || []).find((cp) => cp.id === pid);
+      const rawStock =
+        curOv.stockQty !== undefined
+          ? curOv.stockQty
+          : customItem && customItem.stockQty !== undefined
+          ? customItem.stockQty
+          : null;
+      const currentQty = normalizeStockQty(rawStock);
+      if (currentQty === null) continue;
+      const nextQty = Math.max(0, currentQty - q);
+      cat.productOverrides[pid] = {
+        ...curOv,
+        stockQty: nextQty,
+        inStock: nextQty > 0,
+      };
+      if (customItem) {
+        customItem.stockQty = nextQty;
+        customItem.inStock = nextQty > 0;
+      }
     }
   }
 
@@ -683,6 +863,7 @@
       updatedAt: 0,
     };
 
+    const nowMs = Date.now();
     const [vault, ntfyUpdates] = await Promise.all([
       fetchVaultArchive(),
       pollNtfyCatalogUpdates(),
@@ -712,15 +893,21 @@
         const ptrTs = Number((catPtr && catPtr.t) || 0);
         if (catPtr && catPtr.h && (ptrTs > bestCatalog.updatedAt || !vault)) {
           const decoded = await readChunkedJsonMany([catPtr.h]);
-          if (decoded[0]) {
-            relayCat = {
-              customProducts: Array.isArray(decoded[0].customProducts)
-                ? decoded[0].customProducts
-                : [],
-              productOverrides: decoded[0].productOverrides || {},
-              catalogSettings: normalizeCatalogSettings(decoded[0].catalogSettings),
-              updatedAt: Number(catPtr.t || decoded[0].updatedAt || 0),
-            };
+          const doc = decoded[0];
+          const ts = Number(catPtr.t || (doc && doc.updatedAt) || 0);
+          if (doc && doc.adminSig && ts > 0 && ts <= nowMs + MAX_FUTURE_CLOCK_SKEW_MS) {
+            const sigOk = await verifyAdminMessage(
+              catalogSnapshotSigningMessage(ts, doc),
+              doc.adminSig
+            );
+            if (sigOk) {
+              relayCat = {
+                customProducts: Array.isArray(doc.customProducts) ? doc.customProducts : [],
+                productOverrides: doc.productOverrides || {},
+                catalogSettings: normalizeCatalogSettings(doc.catalogSettings),
+                updatedAt: ts,
+              };
+            }
           }
         }
       } catch {
@@ -732,30 +919,56 @@
       bestCatalog = relayCat;
     }
 
+    const appliedDecIds = new Set(
+      Array.isArray(vault && vault.appliedStockDecrements) ? vault.appliedStockDecrements : []
+    );
+
     for (const upd of ntfyUpdates) {
       const updTs = Number(upd.updatedAt || upd.ts || 0);
-      if (upd.type === "catalog_snapshot" && upd.catalog && updTs >= bestCatalog.updatedAt) {
-        bestCatalog = {
-          customProducts: Array.isArray(upd.catalog.customProducts)
-            ? upd.catalog.customProducts
-            : [],
-          productOverrides: upd.catalog.productOverrides || {},
-          catalogSettings: normalizeCatalogSettings(upd.catalog.catalogSettings),
-          updatedAt: updTs,
-        };
-      } else if (upd.type === "catalog_overrides" && updTs > bestCatalog.updatedAt) {
-        const mergedOverrides = upd.productOverrides || {};
-        bestCatalog = {
-          customProducts: (bestCatalog.customProducts || []).map((cp) => {
-            const ov = mergedOverrides[cp.id];
-            return ov ? { ...cp, ...ov } : cp;
-          }),
-          productOverrides: mergedOverrides,
-          catalogSettings: normalizeCatalogSettings(
-            upd.catalogSettings || bestCatalog.catalogSettings
-          ),
-          updatedAt: updTs,
-        };
+      if (updTs <= 0 || updTs > nowMs + MAX_FUTURE_CLOCK_SKEW_MS) continue;
+
+      if (upd.type === "catalog_snapshot" && upd.catalog && upd.adminSig && updTs >= bestCatalog.updatedAt) {
+        const sigOk = await verifyAdminMessage(
+          catalogSnapshotSigningMessage(updTs, upd.catalog),
+          upd.adminSig
+        );
+        if (sigOk) {
+          bestCatalog = {
+            customProducts: Array.isArray(upd.catalog.customProducts)
+              ? upd.catalog.customProducts
+              : [],
+            productOverrides: upd.catalog.productOverrides || {},
+            catalogSettings: normalizeCatalogSettings(upd.catalog.catalogSettings),
+            updatedAt: updTs,
+          };
+        }
+      } else if (upd.type === "catalog_overrides" && upd.adminSig && updTs > bestCatalog.updatedAt) {
+        const sigOk = await verifyAdminMessage(
+          catalogOverridesSigningMessage(updTs, upd.productOverrides, upd.catalogSettings),
+          upd.adminSig
+        );
+        if (sigOk) {
+          const mergedOverrides = upd.productOverrides || {};
+          bestCatalog = {
+            customProducts: (bestCatalog.customProducts || []).map((cp) => {
+              const ov = mergedOverrides[cp.id];
+              return ov ? { ...cp, ...ov } : cp;
+            }),
+            productOverrides: mergedOverrides,
+            catalogSettings: normalizeCatalogSettings(
+              upd.catalogSettings || bestCatalog.catalogSettings
+            ),
+            updatedAt: updTs,
+          };
+        }
+      } else if (
+        upd.type === "stock_decrement" &&
+        upd.id &&
+        !appliedDecIds.has(upd.id) &&
+        updTs > bestCatalog.updatedAt
+      ) {
+        appliedDecIds.add(upd.id);
+        applyBoundedStockDecrementToCatalog(bestCatalog, upd.decrements);
       }
     }
 
@@ -833,6 +1046,43 @@
     }
     const pids = Object.keys(qtyByProd);
     if (pids.length === 0) return { adjusted: {}, changed: false };
+
+    // Unauthenticated customer storefront orders use scoped stock_decrement (never unsigned full catalog overwrites)
+    if (!unlockedPkcs8B64) {
+      if (direction >= 0) {
+        return { adjusted: {}, changed: false };
+      }
+      const current = await getPublicCatalog(false);
+      const trackedDecrements = {};
+      for (const pid of pids) {
+        const curOv = (current.productOverrides || {})[pid] || {};
+        const customItem = (current.customProducts || []).find((cp) => cp.id === pid);
+        const rawStock =
+          curOv.stockQty !== undefined
+            ? curOv.stockQty
+            : customItem && customItem.stockQty !== undefined
+            ? customItem.stockQty
+            : null;
+        if (normalizeStockQty(rawStock) !== null) {
+          trackedDecrements[pid] = Math.min(20, qtyByProd[pid]);
+        }
+      }
+      if (Object.keys(trackedDecrements).length === 0) {
+        return { adjusted: {}, changed: false, catalog: current };
+      }
+      await publishStorefrontStockDecrement(trackedDecrements);
+      applyBoundedStockDecrementToCatalog(current, trackedDecrements);
+      latestMemoryCatalog = current;
+      try {
+        sessionStorage.setItem(
+          CATALOG_CACHE_KEY,
+          JSON.stringify({ ts: Date.now(), catalog: current })
+        );
+      } catch {
+        // ignore
+      }
+      return { adjusted: trackedDecrements, changed: true, catalog: current };
+    }
 
     const adjusted = {};
     let changed = false;
@@ -1687,6 +1937,9 @@
   }
 
   async function savePublicCatalogUpdate(updaterFn, opts = {}) {
+    if (!unlockedPkcs8B64) {
+      throw new Error("Необходим е админ достъп за промяна на каталога.");
+    }
     const current = await getPublicCatalog(true);
     const working = {
       customProducts: (current.customProducts || []).map((p) => ({ ...p })),
@@ -1701,10 +1954,28 @@
     next.catalogSettings = normalizeCatalogSettings(next.catalogSettings);
     next.updatedAt = Math.max(Date.now(), Number(current.updatedAt || 0) + 1);
 
+    const adminSig = await signAdminMessage(
+      catalogSnapshotSigningMessage(next.updatedAt, next)
+    );
+    const overridesSig = await signAdminMessage(
+      catalogOverridesSigningMessage(next.updatedAt, next.productOverrides, next.catalogSettings)
+    );
+    if (!adminSig) {
+      throw new Error("Неуспешно криптографско подписване на каталога.");
+    }
+
+    const signedRelayDoc = {
+      customProducts: next.customProducts,
+      productOverrides: next.productOverrides,
+      catalogSettings: next.catalogSettings,
+      updatedAt: next.updatedAt,
+      adminSig,
+    };
+
     let relayOk = false;
     let relayErr = null;
     try {
-      const headId = await storeChunkedJson(next, "nb_cat");
+      const headId = await storeChunkedJson(signedRelayDoc, "nb_cat");
       await putRelayObj(CLOUD_CONFIG.catalogIndexId, "nur_cat_idx_v2", {
         h: headId,
         t: next.updatedAt,
@@ -1714,7 +1985,7 @@
       relayErr = err;
     }
 
-    const ntfyOk = await publishNtfyCatalogUpdate(next);
+    const ntfyOk = await publishNtfyCatalogUpdate(next, adminSig, overridesSig);
 
     if (!relayOk && !ntfyOk) {
       throw relayErr || new Error("Грешка при запис на каталога в облака.");
@@ -1907,6 +2178,11 @@
       d: 0,
       t: updatedAtMs,
     };
+    const wrapSig = await signAdminMessage(wrappedKeySigningMessage(newWrapped));
+    if (!wrapSig) {
+      throw new Error("Неуспешно криптографско подписване на новия ключ.");
+    }
+    newWrapped.sig = wrapSig;
 
     await mutateEventsIndex((cur) => {
       cur.w = newWrapped;

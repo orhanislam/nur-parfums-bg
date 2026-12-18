@@ -131,7 +131,7 @@ async function run() {
     assert.ok(adminSrc.includes("auto_rotate:"), "admin.js CAMPAIGN_LABELS_BG must include auto_rotate");
     assert.ok(adminSrc.includes("/^[=+\\-@\\t\\r]/"), "admin.js CSV exports must prevent formula injection");
     assert.ok(adminHtml.includes('value="auto_rotate"'), "admin.html select must include auto_rotate");
-    assert.ok(adminHtml.includes("styles.css?v=14") && adminHtml.includes("cloud-sync.js?v=19"), "admin.html must have updated asset versions");
+    assert.ok(adminHtml.includes("styles.css?v=14") && /cloud-sync\.js\?v=(?:19|[2-9]\d)/.test(adminHtml), "admin.html must have updated asset versions");
     assert.ok(wfSrc.includes("concurrency:") && wfSrc.includes("Prune compacted relay IDs only after git push succeeded"), "sync-orders-vault.yml must use concurrency lock and post-push relay prune");
 
     console.log("  [OK] 3. Verified app.js, admin.js, admin.html, and sync-orders-vault.yml security & reliability guards");

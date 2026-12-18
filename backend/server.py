@@ -216,6 +216,38 @@ class StoreState:
             return True
         return False
 
+    def _merge_remote_conflict(self, remote: Dict[str, Any]) -> None:
+        """Merge remote snapshot changes into local state on 409/422 conflict without dropping orders."""
+        if not isinstance(remote, dict):
+            return
+        local_orders = self.data.setdefault("orders", [])
+        seen_ids = {
+            (o.get("id") or o.get("orderNumber"))
+            for o in local_orders
+            if isinstance(o, dict)
+        }
+        for ro in remote.get("orders") or []:
+            if not isinstance(ro, dict):
+                continue
+            key = ro.get("id") or ro.get("orderNumber")
+            if key and key not in seen_ids:
+                local_orders.append(ro)
+                seen_ids.add(key)
+        local_orders.sort(key=lambda x: str(x.get("createdAtIso") or ""), reverse=True)
+
+        # Preserve any remote-only overrides or custom products not touched locally
+        local_ov = self.data.setdefault("productOverrides", {})
+        for pid, ov in (remote.get("productOverrides") or {}).items():
+            if pid not in local_ov and isinstance(ov, dict):
+                local_ov[pid] = ov
+
+        local_customs = self.data.setdefault("customProducts", [])
+        local_custom_ids = {p.get("id") for p in local_customs if isinstance(p, dict)}
+        for rcp in remote.get("customProducts") or []:
+            if isinstance(rcp, dict) and rcp.get("id") and rcp["id"] not in local_custom_ids:
+                local_customs.append(rcp)
+                local_custom_ids.add(rcp["id"])
+
     async def sync_to_github(self, commit_msg: str = "chore: sync Nur Pazar store state") -> None:
         self.save_local()
         if not GITHUB_PAT or not GITHUB_DB_REPO:
@@ -249,10 +281,19 @@ class StoreState:
 
                         put_resp = await client.put(url, headers=headers, json=payload)
                         if put_resp.status_code in (409, 422) and attempt < 2:
-                            # Refresh remote SHA and retry
+                            # Fetch remote snapshot, merge non-conflicting orders/products, refresh SHA and retry
                             g = await client.get(url, headers=headers)
                             if g.status_code == 200:
-                                self.remote_sha = g.json().get("sha")
+                                body = g.json()
+                                self.remote_sha = body.get("sha")
+                                b64_text = (body.get("content") or "").replace("\n", "")
+                                if b64_text:
+                                    try:
+                                        remote_loaded = json.loads(base64.b64decode(b64_text).decode("utf-8"))
+                                        self._merge_remote_conflict(remote_loaded)
+                                        self.save_local()
+                                    except Exception as merge_exc:
+                                        logger.warning("Remote conflict merge parse warning: %s", merge_exc)
                             await asyncio.sleep(0.4 * (attempt + 1))
                             continue
 
@@ -303,9 +344,9 @@ def get_client_ip(request: Request) -> str:
     if TRUST_PROXY_HEADERS:
         xff = request.headers.get("x-forwarded-for")
         if xff:
-            parts = [p.strip() for p in xff.split(",") if p.strip()]
-            if parts:
-                return parts[0]
+            hops = [h.strip() for h in xff.split(",") if h.strip()]
+            if hops:
+                return hops[-1][:80]
     return request.client.host if request.client else "unknown"
 
 
@@ -313,7 +354,9 @@ def check_rate_limit(bucket: Dict[str, List[float]], key: str, max_hits: int, wi
     now = time.time()
     # Periodically prune expired IP entries so rate-limit maps stay bounded in memory
     if len(bucket) > 500:
-        stale_keys = [k for k, ts_list in bucket.items() if not any(now - t < window_sec for t in ts_list)]
+        stale_keys = [
+            k for k, ts_list in bucket.items() if not any(now - t < window_sec for t in ts_list)
+        ]
         for k in stale_keys:
             bucket.pop(k, None)
     arr = [t for t in bucket.get(key, []) if now - t < window_sec]
@@ -727,7 +770,7 @@ async def _create_order_internal(payload: OrderCreateIn, request: Request, *, is
                 public_existing = {k: v for k, v in existing_match.items() if k != "adminNote"}
                 return {"ok": True, "order": public_existing, "idempotent": True}
 
-    resolved_source = (payload.source or "admin_manual") if is_admin else "storefront"
+    resolved_source = ("admin_demo" if payload.source == "admin_demo" else "admin_manual") if is_admin else "storefront"
 
     # Aggregate requested quantities per productId for accurate stock enforcement
     requested_qty_by_pid: Dict[str, int] = {}
@@ -830,6 +873,7 @@ async def _create_order_internal(payload: OrderCreateIn, request: Request, *, is
 
 @app.post("/api/orders")
 async def api_create_order(payload: OrderCreateIn, request: Request):
+    # Public storefront endpoint always forces source="storefront" (never allow unauthenticated admin_demo bypass)
     return await _create_order_internal(payload, request, is_admin=False)
 
 
