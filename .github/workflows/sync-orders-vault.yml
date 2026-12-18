@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: sync-orders-vault
+  cancel-in-progress: false
+
 jobs:
   compact-vault:
     runs-on: ubuntu-latest
@@ -45,16 +49,6 @@ jobs:
                   data = (json.loads(r.read().decode("utf-8")) or {}).get("data")
                   cache[oid] = data
                   return data
-
-          def put_obj_data(oid, name, data):
-              req = urllib.request.Request(
-                  f"{BASE_URL}/{oid}",
-                  data=json.dumps({"name": name, "data": data}).encode("utf-8"),
-                  method="PUT",
-                  headers={"Content-Type": "application/json", "User-Agent": "nur-vault-compactor"},
-              )
-              with urllib.request.urlopen(req, timeout=15) as r:
-                  return json.loads(r.read().decode("utf-8"))
 
           def read_chunked(head_id):
               cur = head_id
@@ -120,29 +114,9 @@ jobs:
               return updates
 
           existing_order_ids = {e.get("id") for e in vault.get("archivedEvents", []) if isinstance(e, dict)}
+          compacted_relay_state = {"hasRelayItems": False, "eIds": [], "sIds": [], "pId": None}
 
-          # 1A. Poll live ntfy orders stream first (rate-limit immune)
-          try:
-              ntfy_order_envs = sorted(
-                  poll_ntfy_topic(ORDERS_SSE_TOPIC, "ev_"),
-                  key=lambda x: int(x.get("ts") or 0),
-              )
-              vault_hashes = vault.setdefault("statusHashes", {})
-              for env in ntfy_order_envs:
-                  st = env.get("st")
-                  if isinstance(st, dict) and st.get("h") and isinstance(st.get("v"), dict):
-                      if vault_hashes.get(st["h"]) != st["v"]:
-                          vault_hashes[st["h"]] = st["v"]
-                          orders_changed = True
-                  clean_env = {k: v for k, v in env.items() if k != "st"}
-                  if clean_env["id"] not in existing_order_ids:
-                      vault.setdefault("archivedEvents", []).append(clean_env)
-                      existing_order_ids.add(clean_env["id"])
-                      orders_changed = True
-          except Exception as exc:
-              print("Orders ntfy poll skipped:", exc)
-
-          # 1B. Poll chunked relay index
+          # 1A. Poll chunked relay index FIRST so fresher live ntfy status updates always win on top
           try:
               root = get_obj_data(EVENTS_IDX_ID) or {}
               relay_w = root.get("w")
@@ -181,14 +155,41 @@ jobs:
                               orders_changed = True
 
               if root.get("e") or root.get("s") or root.get("p"):
-                  put_obj_data(EVENTS_IDX_ID, "nur_e2ee_idx_v2", {
-                      "w": root.get("w"),
-                      "e": [],
-                      "s": [],
-                      "p": None,
-                  })
+                  compacted_relay_state = {
+                      "hasRelayItems": True,
+                      "eIds": list(root.get("e") or []),
+                      "sIds": list(root.get("s") or []),
+                      "pId": root.get("p") or None,
+                  }
           except Exception as exc:
               print("Events index sync skipped:", exc)
+
+          # 1B. Poll live ntfy orders stream ON TOP (rate-limit immune & freshest statusHashes win)
+          try:
+              ntfy_order_envs = sorted(
+                  poll_ntfy_topic(ORDERS_SSE_TOPIC, "ev_"),
+                  key=lambda x: int(x.get("ts") or 0),
+              )
+              vault_hashes = vault.setdefault("statusHashes", {})
+              for env in ntfy_order_envs:
+                  st = env.get("st")
+                  if isinstance(st, dict) and st.get("h") and isinstance(st.get("v"), dict):
+                      if vault_hashes.get(st["h"]) != st["v"]:
+                          vault_hashes[st["h"]] = st["v"]
+                          orders_changed = True
+                  clean_env = {k: v for k, v in env.items() if k != "st"}
+                  if clean_env["id"] not in existing_order_ids:
+                      vault.setdefault("archivedEvents", []).append(clean_env)
+                      existing_order_ids.add(clean_env["id"])
+                      orders_changed = True
+          except Exception as exc:
+              print("Orders ntfy poll skipped:", exc)
+
+          # Record compacted relay IDs so we ONLY prune them AFTER git push succeeds!
+          Path("/tmp/compacted_relay_state.json").write_text(
+              json.dumps(compacted_relay_state, ensure_ascii=False),
+              encoding="utf-8",
+          )
 
           # 1C. Compact Public Catalog & Warehouse Stock (Relay + live ntfy stream)
           try:
@@ -327,3 +328,51 @@ jobs:
             git commit -m "chore(vault): compact E2EE orders and cookieless visitor envelopes"
             git push origin orders-vault
           fi
+
+      - name: Prune compacted relay IDs only after git push succeeded
+        run: |
+          python3 - << 'PY'
+          import json, urllib.request
+          from pathlib import Path
+
+          state_path = Path("/tmp/compacted_relay_state.json")
+          if not state_path.exists():
+              raise SystemExit(0)
+          comp = json.loads(state_path.read_text(encoding="utf-8"))
+          if not comp.get("hasRelayItems"):
+              raise SystemExit(0)
+
+          EVENTS_IDX_ID = "ff808181a2289a8e01a270735e852804"
+          BASE_URL = "https://api.restful-api.dev/objects"
+          comp_e = set(comp.get("eIds") or [])
+          comp_s = set(comp.get("sIds") or [])
+          comp_p = comp.get("pId")
+
+          try:
+              req = urllib.request.Request(f"{BASE_URL}/{EVENTS_IDX_ID}", headers={"User-Agent": "nur-vault-compactor"})
+              with urllib.request.urlopen(req, timeout=15) as r:
+                  latest = (json.loads(r.read().decode("utf-8")) or {}).get("data") or {}
+              # Retain any newly arrived IDs or overflow pointer added while git commit/push was running
+              rem_e = [eid for eid in (latest.get("e") or []) if eid not in comp_e]
+              rem_s = [sid for sid in (latest.get("s") or []) if sid not in comp_s]
+              rem_p = None if latest.get("p") == comp_p else latest.get("p")
+              put_req = urllib.request.Request(
+                  f"{BASE_URL}/{EVENTS_IDX_ID}",
+                  data=json.dumps({
+                      "name": "nur_e2ee_idx_v2",
+                      "data": {
+                          "w": latest.get("w"),
+                          "e": rem_e,
+                          "s": rem_s,
+                          "p": rem_p,
+                      },
+                  }).encode("utf-8"),
+                  method="PUT",
+                  headers={"Content-Type": "application/json", "User-Agent": "nur-vault-compactor"},
+              )
+              with urllib.request.urlopen(put_req, timeout=15) as r:
+                  r.read()
+              print(f"Pruned compacted relay IDs (retained {len(rem_e)} new e, {len(rem_s)} new s).")
+          except Exception as exc:
+              print("Post-push relay prune skipped:", exc)
+          PY

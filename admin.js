@@ -395,6 +395,22 @@
       state.unsubscribeVisitorsSse();
       state.unsubscribeVisitorsSse = null;
     }
+    if (adPollTimer) {
+      clearTimeout(adPollTimer);
+      adPollTimer = null;
+    }
+    for (const bundle of adExtractedBundleCache.values()) {
+      if (bundle?.mp4Url) URL.revokeObjectURL(bundle.mp4Url);
+      if (bundle?.posterUrl) URL.revokeObjectURL(bundle.posterUrl);
+    }
+    adExtractedBundleCache.clear();
+    adArtifactMetaCache.clear();
+    const adPlayer = document.getElementById("np-ad-video-player");
+    if (adPlayer) {
+      adPlayer.pause();
+      adPlayer.removeAttribute("src");
+      adPlayer.load();
+    }
     state.visits = [];
     state.hiddenVisits = [];
     state.blockedDevices = [];
@@ -469,19 +485,16 @@
       altVidsSet.add(prof.networkVid);
     }
 
-    // Catch past visits from this exact admin device (same OS + screen resolution or IP) that
-    // previously resolved to a misrouted carrier gateway (e.g. Ямбол) before persistent owner VID
+    // Only rewrite visits strictly belonging to this exact admin device's own IP / VID / networkVid
+    // (never match unrelated storefront visitors by generic OS + screen resolution).
     const allVisits = [...(state.visits || []), ...(state.hiddenVisits || [])];
     for (const v of allVisits) {
       const sameIpOrVid =
         (prof.ip && v.ip === prof.ip) ||
-        v.vid === prof.vid ||
+        (prof.vid && v.vid === prof.vid) ||
         (prof.networkVid && v.vid === prof.networkVid);
-      const sameHardwareWrongGateway =
-        Boolean(prof.os && v.os === prof.os && prof.scr && v.scr === prof.scr) &&
-        (v.ci === "Ямбол" || (prof.rawGeoCi && v.ci === prof.rawGeoCi));
 
-      if ((sameIpOrVid || sameHardwareWrongGateway) && v.ci !== desiredCity) {
+      if (sameIpOrVid && v.ci !== desiredCity) {
         if (v.vid) altVidsSet.add(v.vid);
         if (v.ip) extraIpsSet.add(v.ip);
       }
@@ -1441,7 +1454,11 @@
       "Стойност в склада EUR",
       "Стойност в склада BGN",
     ];
-    const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const csvEscape = (v) => {
+      let s = String(v ?? "");
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
 
     const lines = [
       headers.map(csvEscape).join(","),
@@ -1705,15 +1722,18 @@
                       : !p.inStock
                       ? `<span style="color:var(--crimson-error);font-weight:700;font-size:11.5px;">• Изчерпан</span>`
                       : "";
-                  const defaultVal = idx === 0 && p.inStock ? "1" : "0";
+                  const isOut = p.stockQty === 0 || !p.inStock;
+                  const maxQty = isOut ? 0 : p.stockQty !== null && p.stockQty > 0 ? p.stockQty : 99;
+                  const defaultVal = idx === 0 && !isOut ? "1" : "0";
                   return `
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;">
                   <span>${escapeHtml(p.name)} <strong>(${formatEur(p.priceEur)})</strong> ${stockNote}</span>
                   <input
                     type="number"
                     min="0"
-                    max="${p.stockQty !== null && p.stockQty > 0 ? p.stockQty : 99}"
+                    max="${maxQty}"
                     value="${defaultVal}"
+                    ${isOut ? "disabled" : ""}
                     data-mo-prod="${escapeHtml(p.id)}"
                     class="form-input"
                     style="width:70px;padding:5px 8px;text-align:center;"
@@ -2088,7 +2108,11 @@
       "Админ бележка",
     ];
 
-    const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const csvEscape = (v) => {
+      let s = String(v ?? "");
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
 
     const lines = [
       headers.map(csvEscape).join(","),
@@ -2811,7 +2835,11 @@
       "Страница",
     ];
 
-    const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const csvEscape = (v) => {
+      let s = String(v ?? "");
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
 
     const lines = [
       headers.map(csvEscape).join(","),
@@ -2866,6 +2894,7 @@
   let adPollTimer = null;
 
   const CAMPAIGN_LABELS_BG = {
+    auto_rotate: "🔄 Автоматична Ротация (Най-подходяща кампания)",
     musk_collection: "💧 Колекция Безалкохолни Муск Парфюми Al-Rehab (9 €)",
     choco_madinah: "🍫 Choco Musk & Musk Al Madinah (9 €)",
     velvet_rug: "🕌 Кадифен Килим ~70×110 см (14 €)",
@@ -3590,10 +3619,20 @@
       }
 
       if (e.target.closest("#fix-legacy-yambol-btn")) {
-        const yambolVisits = [...(state.visits || []), ...(state.hiddenVisits || [])].filter(
-          (v) => v.ci === "Ямбол"
-        );
-        if (yambolVisits.length === 0) return;
+        const ownVids = new Set([prof.vid, prof.networkVid, ...altVids].filter(Boolean));
+        const yambolVisits = [...(state.visits || []), ...(state.hiddenVisits || [])].filter((v) => {
+          if (v.ci !== "Ямбол") return false;
+          const vSub = v.ip ? window.NurCloud?.normalizeIpSubnetKey?.(v.ip) || "" : "";
+          return (
+            (prof.ip && v.ip === prof.ip) ||
+            (prof.ipSubnet && vSub && vSub === prof.ipSubnet) ||
+            (v.vid && ownVids.has(v.vid))
+          );
+        });
+        if (yambolVisits.length === 0) {
+          showToast("Няма Ваши собствени записи с „Ямбол“ за корекция.");
+          return;
+        }
         const ipsToFix = Array.from(new Set(yambolVisits.map((v) => v.ip).filter(Boolean)));
         const vidsToFix = Array.from(
           new Set([...altVids, ...yambolVisits.map((v) => v.vid).filter(Boolean)])
@@ -3622,7 +3661,7 @@
           });
           await ensureCurrentDeviceProfile(true);
           await loadVisitorsData(false);
-          showToast(`Всички ${yambolVisits.length} записа от „Ямбол“ са прехвърлени към: 🇧🇬 Варна!`);
+          showToast(`Вашите ${yambolVisits.length} записа от „Ямбол“ са прехвърлени към: 🇧🇬 Варна!`);
         } catch (err) {
           showToast(err.message || "Грешка при обновяване на записите.");
         }

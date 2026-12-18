@@ -328,11 +328,13 @@
       const rawInStock = ov.inStock !== undefined ? ov.inStock : item.inStock !== false;
       const inStock = stockQty !== null ? stockQty > 0 && rawInStock !== false : rawInStock;
       const effectivePrice = Number(ov.priceEur ?? item.priceEur);
+      const baseOldPrice = Number(item.oldPriceEur ?? effectivePrice);
       const oldPriceEur = Number(
-        ov.oldPriceEur ??
-          (ov.priceEur !== undefined
-            ? Number(ov.priceEur) + PRODUCT_DISCOUNT_EUR
-            : item.oldPriceEur ?? effectivePrice + PRODUCT_DISCOUNT_EUR)
+        ov.oldPriceEur !== undefined
+          ? ov.oldPriceEur
+          : baseOldPrice > effectivePrice
+          ? baseOldPrice
+          : effectivePrice
       );
       merged.push({
         ...item,
@@ -353,20 +355,30 @@
   function syncCartWithCatalog() {
     const byId = new Map(getAllProducts().map((p) => [p.id, p]));
     let changed = false;
-    state.cart = state.cart.map((item) => {
+    const synced = [];
+    for (const item of state.cart) {
       const live = byId.get(item.productId);
-      if (!live) return item;
-      if (item.priceEur !== live.priceEur || item.oldPriceEur !== live.oldPriceEur) {
+      if (!live) {
         changed = true;
-        return {
+        continue;
+      }
+      if (
+        item.name !== live.name ||
+        item.priceEur !== live.priceEur ||
+        item.oldPriceEur !== live.oldPriceEur
+      ) {
+        changed = true;
+        synced.push({
           ...item,
           name: live.name,
           priceEur: live.priceEur,
           oldPriceEur: live.oldPriceEur,
-        };
+        });
+      } else {
+        synced.push(item);
       }
-      return item;
-    });
+    }
+    state.cart = synced;
     if (changed) {
       saveJson(STORAGE_KEYS.CART, state.cart);
     }
@@ -389,7 +401,8 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function showToast(message) {
@@ -891,6 +904,7 @@
               : atLimit && stockQty !== null
               ? `<div style="font-size:11px;font-weight:600;color:var(--ink-muted);margin-top:4px;">Макс. наличност: ${stockQty} бр.</div>`
               : "";
+            const safeQty = Math.max(0, Math.floor(Number(item.qty) || 0));
             return `
           <div class="cart-item">
             <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" />
@@ -899,7 +913,7 @@
               <p class="cart-item-variant">${escapeHtml(item.subtitle)}</p>
               <div class="qty-controls">
                 <button type="button" class="qty-btn" data-cart-dec="${escapeHtml(item.productId)}" aria-label="Намали">−</button>
-                <span class="qty-val">${item.qty}</span>
+                <span class="qty-val">${safeQty}</span>
                 <button type="button" class="qty-btn" data-cart-inc="${escapeHtml(item.productId)}" aria-label="Увеличи" ${atLimit ? "disabled" : ""}>+</button>
               </div>
               ${stockHint}
@@ -908,12 +922,12 @@
               ${
                 oldP > item.priceEur
                   ? `<span style="font-size:11.5px;color:var(--ink-muted);text-decoration:line-through;">${formatEurMain(
-                      oldP * item.qty
+                      oldP * safeQty
                     )}</span>`
                   : ""
               }
-              <strong>${formatEurMain(item.priceEur * item.qty)}</strong>
-              <span style="font-size:11.5px;color:var(--ink-muted);">${toBgn(item.priceEur * item.qty)} лв.</span>
+              <strong>${formatEurMain(item.priceEur * safeQty)}</strong>
+              <span style="font-size:11.5px;color:var(--ink-muted);">${toBgn(item.priceEur * safeQty)} лв.</span>
               <button type="button" class="remove-item-btn" data-cart-rem="${escapeHtml(item.productId)}">Премахни</button>
             </div>
           </div>
@@ -962,6 +976,8 @@
      Modals
      ========================================================================== */
 
+  let activeModalType = null;
+
   function openCartDrawer() {
     closeCenterModal();
     document.getElementById("global-backdrop")?.classList.add("is-open");
@@ -969,12 +985,13 @@
     document.body.style.overflow = "hidden";
   }
 
-  function openCenterModal(innerHtml) {
+  function openCenterModal(innerHtml, modalType = "generic") {
     document.getElementById("cart-drawer")?.classList.remove("is-open");
     const dialog = document.getElementById("center-modal-dialog");
     const wrap = document.getElementById("center-modal-wrap");
     const backdrop = document.getElementById("global-backdrop");
     if (!dialog || !wrap || !backdrop) return;
+    activeModalType = modalType;
     dialog.innerHTML = innerHtml;
     backdrop.classList.add("is-open");
     wrap.classList.add("is-open");
@@ -982,10 +999,12 @@
   }
 
   function closeCenterModal() {
+    activeModalType = null;
     document.getElementById("center-modal-wrap")?.classList.remove("is-open");
   }
 
   function closeAllOverlays() {
+    activeModalType = null;
     document.getElementById("cart-drawer")?.classList.remove("is-open");
     document.getElementById("center-modal-wrap")?.classList.remove("is-open");
     document.getElementById("global-backdrop")?.classList.remove("is-open");
@@ -1222,13 +1241,14 @@
           </div>
           <div style="display:grid;gap:6px;margin-bottom:12px;">
             ${order.items
-              .map(
-                (i) => `
+              .map((i) => {
+                const q = Math.max(0, Math.floor(Number(i.qty) || 0));
+                return `
               <div style="display:flex;justify-content:space-between;">
-                <span>${escapeHtml(i.name)} × ${i.qty}</span>
-                <strong>${formatEurMain(i.priceEur * i.qty)} (${toBgn(i.priceEur * i.qty)} лв.)</strong>
-              </div>`
-              )
+                <span>${escapeHtml(i.name)} × ${q}</span>
+                <strong>${formatEurMain(Number(i.priceEur || 0) * q)} (${toBgn(Number(i.priceEur || 0) * q)} лв.)</strong>
+              </div>`;
+              })
               .join("")}
             ${
               discMeta.discountEur > 0
@@ -1254,7 +1274,7 @@
           <button type="button" class="btn-secondary" data-close-modal="1">Обратно към магазина</button>
         </div>
       </div>
-    `);
+    `, "order_receipt");
 
     document.getElementById("copy-order-receipt-btn")?.addEventListener("click", () => {
       navigator.clipboard?.writeText(summaryText);
@@ -1314,29 +1334,37 @@
     throw lastErr || new Error("Order sync failed");
   }
 
+  let isFlushingOrders = false;
+
   async function flushUnsyncedOrders() {
+    if (isFlushingOrders) return;
     const queue = loadJson(STORAGE_KEYS.UNSYNCED_ORDERS, []);
     if (!Array.isArray(queue) || queue.length === 0 || !window.NurCloud) return;
 
-    const remaining = [];
-    let changedLocalOrders = false;
-    for (const pending of queue) {
-      try {
-        const cloudOrder = await window.NurCloud.createCustomerOrder(pending, "storefront");
-        if (cloudOrder) {
-          const idx = state.orders.findIndex((o) => o.orderNumber === pending.orderNumber);
-          if (idx !== -1) {
-            state.orders[idx] = { ...state.orders[idx], ...cloudOrder, synced: true };
-            changedLocalOrders = true;
+    isFlushingOrders = true;
+    try {
+      const remaining = [];
+      let changedLocalOrders = false;
+      for (const pending of queue) {
+        try {
+          const cloudOrder = await window.NurCloud.createCustomerOrder(pending, "storefront");
+          if (cloudOrder) {
+            const idx = state.orders.findIndex((o) => o.orderNumber === pending.orderNumber);
+            if (idx !== -1) {
+              state.orders[idx] = { ...state.orders[idx], ...cloudOrder, synced: true };
+              changedLocalOrders = true;
+            }
           }
+        } catch {
+          remaining.push(pending);
         }
-      } catch {
-        remaining.push(pending);
       }
-    }
-    saveJson(STORAGE_KEYS.UNSYNCED_ORDERS, remaining);
-    if (changedLocalOrders) {
-      saveJson(STORAGE_KEYS.ORDERS, state.orders);
+      saveJson(STORAGE_KEYS.UNSYNCED_ORDERS, remaining);
+      if (changedLocalOrders) {
+        saveJson(STORAGE_KEYS.ORDERS, state.orders);
+      }
+    } finally {
+      isFlushingOrders = false;
     }
   }
 
@@ -1402,7 +1430,7 @@
                 )}, ${escapeHtml(o.customer?.office)}
                     </div>
                     <div style="font-size:13px;">
-                      ${(o.items || []).map((i) => `${escapeHtml(i.name)} ×${i.qty}`).join(", ")}
+                      ${(o.items || []).map((i) => `${escapeHtml(i.name)} ×${Math.max(0, Math.floor(Number(i.qty) || 0))}`).join(", ")}
                     </div>
                     <div style="margin-top:8px;font-weight:800;">
                       Наложен платеж: ${formatEurAndBgn(o.subtotalEur)} + доставка
@@ -1432,7 +1460,7 @@
                 }
                 <div style="font-size:13px;">
                   ${(manualLookupResult.items || [])
-                    .map((i) => `${escapeHtml(i.name)} ×${i.qty}`)
+                    .map((i) => `${escapeHtml(i.name)} ×${Math.max(0, Math.floor(Number(i.qty) || 0))}`)
                     .join(", ")}
                 </div>
                 <div style="margin-top:6px;font-weight:800;">
@@ -1485,7 +1513,7 @@
             </a>
           </div>
         </div>
-      `);
+      `, "customer_orders");
 
       document.getElementById("order-lookup-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -1510,7 +1538,10 @@
 
     renderModalContent();
     refreshMyOrdersStatuses().then(() => {
-      if (document.getElementById("center-modal-wrap")?.classList.contains("is-open")) {
+      if (
+        activeModalType === "customer_orders" &&
+        document.getElementById("center-modal-wrap")?.classList.contains("is-open")
+      ) {
         renderModalContent();
       }
     });
@@ -1714,6 +1745,7 @@
       });
 
       const orderPayload = {
+        id: `ord_${Date.now()}_${Math.random().toString(16).slice(2, 8)}`,
         orderNumber,
         deliveryMethod: state.deliveryMethod,
         deliveryLabel:
@@ -1811,6 +1843,7 @@
     try {
       window.NurCloud?.getOrCaptureTrafficAttribution?.();
       const params = new URLSearchParams(window.location.search || "");
+      let shouldCleanActionParams = false;
 
       const searchParam = (params.get("q") || "").trim();
       if (searchParam) {
@@ -1825,6 +1858,7 @@
 
       const addParam = (params.get("add") || "").trim();
       if (addParam) {
+        shouldCleanActionParams = true;
         const matchedAdd = resolveProductFromDeepLink(addParam);
         if (matchedAdd) {
           addToCart(matchedAdd.id, 1);
@@ -1832,6 +1866,19 @@
       }
 
       const openCheckout = params.get("checkout") === "1" || params.get("order") === "1";
+      if (openCheckout) {
+        shouldCleanActionParams = true;
+      }
+
+      if (shouldCleanActionParams && window.history && typeof window.history.replaceState === "function") {
+        params.delete("add");
+        params.delete("checkout");
+        params.delete("order");
+        const remainingQs = params.toString();
+        const cleanUrl = `${window.location.pathname}${remainingQs ? `?${remainingQs}` : ""}${window.location.hash || ""}`;
+        window.history.replaceState(null, "", cleanUrl);
+      }
+
       if (openCheckout) {
         setTimeout(() => {
           openCartDrawer();
@@ -1893,8 +1940,9 @@
   renderCatalog();
   renderCart();
   initEvents();
-  handleStorefrontDeepLink();
-  fetchLiveCatalog();
+  fetchLiveCatalog().finally(() => {
+    handleStorefrontDeepLink();
+  });
   flushUnsyncedOrders();
   triggerCookielessVisitLog();
 })();

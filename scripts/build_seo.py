@@ -1147,6 +1147,15 @@ def update_homepage() -> None:
     index_path.write_text(updated, encoding="utf-8")
     print(f"Updated {index_path.relative_to(ROOT)}")
 
+    admin_path = ROOT / "admin.html"
+    if admin_path.exists():
+        admin_html = admin_path.read_text(encoding="utf-8")
+        admin_updated = re.sub(r'styles\.css\?v=\d+', f'styles.css?v={CSS_V}', admin_html)
+        admin_updated = re.sub(r'cloud-sync\.js\?v=\d+', f'cloud-sync.js?v={CLOUD_V}', admin_updated)
+        if admin_updated != admin_html:
+            admin_path.write_text(admin_updated, encoding="utf-8")
+            print(f"Updated {admin_path.relative_to(ROOT)} asset versions")
+
 
 def build_product_pages() -> None:
     for p in PRODUCTS:

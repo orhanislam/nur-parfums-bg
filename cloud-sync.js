@@ -280,7 +280,11 @@
       method: "GET",
       cache: "no-store",
     });
-    if (!resp.ok) throw new Error(`Cloud GET HTTP ${resp.status}`);
+    if (!resp.ok) {
+      const err = new Error(`Cloud GET HTTP ${resp.status}`);
+      err.status = resp.status;
+      throw err;
+    }
     const obj = await resp.json();
     if (bypassCache === false && obj && obj.data) {
       blobObjectCache.set(obj.id, obj.data);
@@ -318,7 +322,11 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, data }),
     });
-    if (!resp.ok) throw new Error(`Cloud PUT HTTP ${resp.status}`);
+    if (!resp.ok) {
+      const err = new Error(`Cloud PUT HTTP ${resp.status}`);
+      err.status = resp.status;
+      throw err;
+    }
     return await resp.json();
   }
 
@@ -394,8 +402,13 @@
               p: data.p || null,
             };
           }
-        } catch {
-          // fresh index
+        } catch (getErr) {
+          // Only initialize a fresh empty index on explicit HTTP 404; transient 5xx/429/network errors MUST NOT wipe existing orders/keys!
+          if (getErr && getErr.status === 404) {
+            cur = { w: null, e: [], s: [], p: null };
+          } else {
+            throw getErr;
+          }
         }
 
         let next = await mutatorFn(cur);
@@ -675,11 +688,29 @@
       pollNtfyCatalogUpdates(),
     ]);
 
+    if (vault && vault.publicCatalog) {
+      bestCatalog = {
+        customProducts: Array.isArray(vault.publicCatalog.customProducts)
+          ? vault.publicCatalog.customProducts
+          : [],
+        productOverrides: vault.publicCatalog.productOverrides || {},
+        catalogSettings: normalizeCatalogSettings(vault.publicCatalog.catalogSettings),
+        updatedAt: Number(vault.publicCatalog.updatedAt || 0),
+      };
+    }
+
+    const shouldCheckRelayCatalog =
+      unlockedPrivateKey ||
+      !vault ||
+      ntfyUpdates.length === 0 ||
+      ntfyUpdates.some((u) => u && u.type === "catalog_overrides");
+
     let relayCat = null;
-    if (unlockedPrivateKey || (!vault && ntfyUpdates.length === 0)) {
+    if (shouldCheckRelayCatalog) {
       try {
         const catPtr = await getRelayObj(CLOUD_CONFIG.catalogIndexId, true);
-        if (catPtr && catPtr.h) {
+        const ptrTs = Number((catPtr && catPtr.t) || 0);
+        if (catPtr && catPtr.h && (ptrTs > bestCatalog.updatedAt || !vault)) {
           const decoded = await readChunkedJsonMany([catPtr.h]);
           if (decoded[0]) {
             relayCat = {
@@ -695,17 +726,6 @@
       } catch {
         // ignore relay failure
       }
-    }
-
-    if (vault && vault.publicCatalog) {
-      bestCatalog = {
-        customProducts: Array.isArray(vault.publicCatalog.customProducts)
-          ? vault.publicCatalog.customProducts
-          : [],
-        productOverrides: vault.publicCatalog.productOverrides || {},
-        catalogSettings: normalizeCatalogSettings(vault.publicCatalog.catalogSettings),
-        updatedAt: Number(vault.publicCatalog.updatedAt || 0),
-      };
     }
 
     if (relayCat && relayCat.updatedAt >= bestCatalog.updatedAt) {
@@ -856,7 +876,8 @@
   async function createCustomerOrder(payload, source = "storefront") {
     const items = (payload.items || []).map((item) => {
       let img = String(item.image || "");
-      if (img.startsWith("data:") && img.length > 20000) {
+      // Always strip inline data: URIs from order envelopes so E2EE payloads stay compact
+      if (img.trim().toLowerCase().startsWith("data:")) {
         img = "images/choco-musk.jpg?v=3";
       }
       return {
@@ -865,7 +886,7 @@
         subtitle: String(item.subtitle || "").trim(),
         image: img,
         priceEur: Number(Number(item.priceEur || 0).toFixed(2)),
-        qty: Math.max(1, Number(item.qty || 1)),
+        qty: Math.max(1, Math.floor(Number(item.qty || 1))),
       };
     });
 
@@ -882,31 +903,17 @@
     const orderNumber =
       payload.orderNumber || `#NUR-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    // Compute planned warehouse stock deduction map without writing before order delivery succeeds
-    const stockDeductedMap = {};
+    // Deduct stock first (non-blocking if catalog relay is unavailable) and ONLY record
+    // stockDeductedMap for quantities that genuinely succeeded; roll back if order publish fails.
+    let stockDeductedMap = {};
     if (source !== "admin_demo") {
       try {
-        const snapCat = await getPublicCatalog(false);
-        if (snapCat) {
-          for (const item of items) {
-            const pid = String(item.productId || "").trim();
-            const q = Math.max(0, Math.floor(Number(item.qty || 0)));
-            if (!pid || q <= 0) continue;
-            const curOv = (snapCat.productOverrides && snapCat.productOverrides[pid]) || {};
-            const customItem = (snapCat.customProducts || []).find((cp) => cp.id === pid);
-            const rawStock =
-              curOv.stockQty !== undefined
-                ? curOv.stockQty
-                : customItem && customItem.stockQty !== undefined
-                ? customItem.stockQty
-                : null;
-            if (normalizeStockQty(rawStock) !== null) {
-              stockDeductedMap[pid] = (stockDeductedMap[pid] || 0) + q;
-            }
-          }
+        const adjRes = await adjustCatalogStockForItems(items, -1);
+        if (adjRes && adjRes.changed && adjRes.adjusted) {
+          stockDeductedMap = adjRes.adjusted;
         }
       } catch {
-        // non-blocking
+        stockDeductedMap = {};
       }
     }
 
@@ -922,8 +929,13 @@
         ? getOrCaptureTrafficAttribution()
         : { src: "Админ (Ръчна)", ref: "Ръчно въведена", campaign: "", productHint: "" };
 
+    const stableId =
+      payload.id && typeof payload.id === "string" && payload.id.trim().startsWith("ord_")
+        ? payload.id.trim()
+        : `ord_${Date.now()}_${randomHex(3)}`;
+
     const orderObj = {
-      id: `ord_${Date.now()}_${randomHex(3)}`,
+      id: stableId,
       orderNumber,
       createdAt,
       createdAtIso: new Date().toISOString(),
@@ -980,14 +992,21 @@
         }
       : null;
 
-    await publishOrderEventDualChannel(envelope, statusEntry);
-
-    if (source !== "admin_demo") {
-      try {
-        await adjustCatalogStockForItems(items, -1);
-      } catch {
-        // Order already delivered; stock sync failure is non-blocking
+    try {
+      await publishOrderEventDualChannel(envelope, statusEntry);
+    } catch (pubErr) {
+      if (Object.keys(stockDeductedMap).length > 0) {
+        const rollbackItems = Object.entries(stockDeductedMap).map(([productId, qty]) => ({
+          productId,
+          qty,
+        }));
+        try {
+          await adjustCatalogStockForItems(rollbackItems, 1);
+        } catch {
+          // best-effort stock rollback
+        }
       }
+      throw pubErr;
     }
 
     if (source === "storefront") {
@@ -1015,13 +1034,19 @@
       if (h) wantedHashes.push(h);
     }
 
-    for (const env of liveEnvelopes.sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0))) {
+    const liveSorted = liveEnvelopes
+      .slice()
+      .sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0));
+    const ntfyMatchedHashes = new Set();
+    for (const env of liveSorted) {
       if (env && env.st && env.st.h && env.st.v) {
         mergedHashes[env.st.h] = env.st.v;
+        ntfyMatchedHashes.add(env.st.h);
       }
     }
 
-    if (!vault || wantedHashes.some((h) => !mergedHashes[h])) {
+    // Also consult relay status entries if vault is missing or any requested order wasn't updated via live ntfy
+    if (!vault || wantedHashes.some((h) => !ntfyMatchedHashes.has(h))) {
       try {
         const { statusHeadIds } = await collectAllRelayIds();
         const statusEntries = await readChunkedJsonMany(statusHeadIds);
@@ -1031,7 +1056,7 @@
           }
         }
         // Re-apply newer live ntfy status entries on top
-        for (const env of liveEnvelopes) {
+        for (const env of liveSorted) {
           if (env && env.st && env.st.h && env.st.v) {
             mergedHashes[env.st.h] = env.st.v;
           }
@@ -1051,19 +1076,152 @@
   }
 
   /* ==========================================================================
-     Admin Authentication & Session Management
+     Admin Authentication & Session Management (Non-Extractable IndexedDB Key)
      ========================================================================== */
+
+  const ADMIN_IDB_NAME = "nur_pazar_admin_keystore_v1";
+  const ADMIN_IDB_STORE = "sessions";
+  const ADMIN_IDB_KEY = "active_ecdh_key";
+  let adminSessionStorageMode = "local";
+
+  function openAdminKeyDb() {
+    return new Promise((resolve, reject) => {
+      if (typeof indexedDB === "undefined") {
+        resolve(null);
+        return;
+      }
+      try {
+        const req = indexedDB.open(ADMIN_IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(ADMIN_IDB_STORE)) {
+            db.createObjectStore(ADMIN_IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  async function saveNonExtractableAdminKey(cryptoKey, keyVersionMs) {
+    const db = await openAdminKeyDb();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(ADMIN_IDB_STORE, "readwrite");
+        tx.objectStore(ADMIN_IDB_STORE).put(
+          { key: cryptoKey, keyVersionMs: Number(keyVersionMs || 0) },
+          ADMIN_IDB_KEY
+        );
+        tx.oncomplete = () => {
+          db.close();
+          resolve(true);
+        };
+        tx.onerror = () => {
+          db.close();
+          resolve(false);
+        };
+      } catch {
+        try { db.close(); } catch { /* ignore */ }
+        resolve(false);
+      }
+    });
+  }
+
+  async function loadNonExtractableAdminKey() {
+    const db = await openAdminKeyDb();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(ADMIN_IDB_STORE, "readonly");
+        const req = tx.objectStore(ADMIN_IDB_STORE).get(ADMIN_IDB_KEY);
+        req.onsuccess = () => {
+          const res = req.result || null;
+          db.close();
+          resolve(res);
+        };
+        req.onerror = () => {
+          db.close();
+          resolve(null);
+        };
+      } catch {
+        try { db.close(); } catch { /* ignore */ }
+        resolve(null);
+      }
+    });
+  }
+
+  async function clearNonExtractableAdminKey() {
+    const db = await openAdminKeyDb();
+    if (!db) return;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(ADMIN_IDB_STORE, "readwrite");
+        tx.objectStore(ADMIN_IDB_STORE).delete(ADMIN_IDB_KEY);
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => {
+          db.close();
+          resolve();
+        };
+      } catch {
+        try { db.close(); } catch { /* ignore */ }
+        resolve();
+      }
+    });
+  }
+
+  async function unwrapPrivateKeyWithPassword(password, activeWrap) {
+    const rawPw = String(password || "");
+    const trimmedPw = rawPw.trim();
+    const candidates = trimmedPw && trimmedPw !== rawPw ? [trimmedPw, rawPw] : [rawPw];
+    let lastErr = null;
+    for (const pw of candidates) {
+      try {
+        const wrapKey = await deriveWrappingKey(pw, b64ToBytes(activeWrap.s), activeWrap.i);
+        return await subtle.decrypt(
+          { name: "AES-GCM", iv: b64ToBytes(activeWrap.v) },
+          wrapKey,
+          b64ToBytes(activeWrap.c)
+        );
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr || new Error("Password decrypt failed");
+  }
+
+  function writeAdminSessionMeta(keyVersionMs, rememberMe) {
+    adminSessionStorageMode = rememberMe ? "local" : "session";
+    const metaPayload = JSON.stringify({
+      mode: "idb",
+      keyVersionMs: Number(keyVersionMs || 0),
+    });
+    if (rememberMe) {
+      localStorage.setItem(ADMIN_SESSION_STORAGE, metaPayload);
+      sessionStorage.removeItem(ADMIN_SESSION_STORAGE);
+    } else {
+      sessionStorage.setItem(ADMIN_SESSION_STORAGE, metaPayload);
+      localStorage.removeItem(ADMIN_SESSION_STORAGE);
+    }
+  }
 
   async function tryRestoreSavedAdminSession() {
     if (unlockedPrivateKey) return true;
-    const raw =
-      localStorage.getItem(ADMIN_SESSION_STORAGE) ||
-      sessionStorage.getItem(ADMIN_SESSION_STORAGE);
+    const localRaw = localStorage.getItem(ADMIN_SESSION_STORAGE);
+    const sessionRaw = sessionStorage.getItem(ADMIN_SESSION_STORAGE);
+    const raw = localRaw || sessionRaw;
     if (!raw) return false;
+    const isLocal = Boolean(localRaw);
 
     try {
       const saved = JSON.parse(raw);
-      if (!saved || !saved.pkcs8B64) return false;
+      if (!saved) return false;
 
       const activeWrap = await resolveActiveWrappedKey();
       if (
@@ -1075,18 +1233,49 @@
         return false;
       }
 
-      unlockedPrivateKey = await subtle.importKey(
-        "pkcs8",
-        b64ToBytes(saved.pkcs8B64),
-        { name: "ECDH", namedCurve: "P-256" },
-        false,
-        ["deriveBits"]
-      );
-      unlockedPkcs8B64 = saved.pkcs8B64;
-      unlockedKeyVersionMs = Number(activeWrap.t || saved.keyVersionMs || 0);
-      isUsingDefaultPassword = Boolean(activeWrap.d);
-      ensureOwnerLocalIdentity();
-      return true;
+      if (saved.pkcs8B64) {
+        // One-time migration: import legacy raw PKCS#8 as non-extractable CryptoKey and strip raw key from Web Storage
+        const imported = await subtle.importKey(
+          "pkcs8",
+          b64ToBytes(saved.pkcs8B64),
+          { name: "ECDH", namedCurve: "P-256" },
+          false,
+          ["deriveBits"]
+        );
+        unlockedPrivateKey = imported;
+        unlockedPkcs8B64 = null;
+        unlockedKeyVersionMs = Number(activeWrap.t || saved.keyVersionMs || 0);
+        isUsingDefaultPassword = Boolean(activeWrap.d);
+        await saveNonExtractableAdminKey(imported, unlockedKeyVersionMs);
+        writeAdminSessionMeta(unlockedKeyVersionMs, isLocal);
+        ensureOwnerLocalIdentity();
+        return true;
+      }
+
+      if (saved.mode === "idb") {
+        const stored = await loadNonExtractableAdminKey();
+        if (!stored || !stored.key) {
+          adminLogout();
+          return false;
+        }
+        if (
+          stored.keyVersionMs &&
+          activeWrap.t &&
+          Number(stored.keyVersionMs) < Number(activeWrap.t)
+        ) {
+          adminLogout();
+          return false;
+        }
+        unlockedPrivateKey = stored.key;
+        unlockedPkcs8B64 = null;
+        unlockedKeyVersionMs = Number(activeWrap.t || saved.keyVersionMs || 0);
+        isUsingDefaultPassword = Boolean(activeWrap.d);
+        adminSessionStorageMode = isLocal ? "local" : "session";
+        ensureOwnerLocalIdentity();
+        return true;
+      }
+
+      return false;
     } catch {
       adminLogout();
       return false;
@@ -1105,16 +1294,7 @@
     const activeWrap = await resolveActiveWrappedKey();
     let unwrappedBuf;
     try {
-      const wrapKey = await deriveWrappingKey(
-        password,
-        b64ToBytes(activeWrap.s),
-        activeWrap.i
-      );
-      unwrappedBuf = await subtle.decrypt(
-        { name: "AES-GCM", iv: b64ToBytes(activeWrap.v) },
-        wrapKey,
-        b64ToBytes(activeWrap.c)
-      );
+      unwrappedBuf = await unwrapPrivateKeyWithPassword(password, activeWrap);
     } catch {
       throw new Error("Грешна админ парола.");
     }
@@ -1126,21 +1306,13 @@
       false,
       ["deriveBits"]
     );
-    unlockedPkcs8B64 = bytesToB64(unwrappedBuf);
+    // Never keep raw private key bytes in web storage or long-lived JS globals
+    unlockedPkcs8B64 = null;
     unlockedKeyVersionMs = Number(activeWrap.t || Date.now());
     isUsingDefaultPassword = Boolean(activeWrap.d);
 
-    const sessionPayload = JSON.stringify({
-      pkcs8B64: unlockedPkcs8B64,
-      keyVersionMs: unlockedKeyVersionMs,
-    });
-    if (rememberMe) {
-      localStorage.setItem(ADMIN_SESSION_STORAGE, sessionPayload);
-      sessionStorage.removeItem(ADMIN_SESSION_STORAGE);
-    } else {
-      sessionStorage.setItem(ADMIN_SESSION_STORAGE, sessionPayload);
-      localStorage.removeItem(ADMIN_SESSION_STORAGE);
-    }
+    await saveNonExtractableAdminKey(unlockedPrivateKey, unlockedKeyVersionMs);
+    writeAdminSessionMeta(unlockedKeyVersionMs, Boolean(rememberMe));
     ensureOwnerLocalIdentity();
 
     return {
@@ -1156,6 +1328,7 @@
     decryptedVisitorRuleCache.clear();
     localStorage.removeItem(ADMIN_SESSION_STORAGE);
     sessionStorage.removeItem(ADMIN_SESSION_STORAGE);
+    clearNonExtractableAdminKey().catch(() => {});
   }
 
   function isAdminUnlocked() {
@@ -1258,6 +1431,58 @@
     return stats;
   }
 
+  function replayDecodedOrderEvents(decodedEvents) {
+    const ordersMap = new Map();
+    const idByOrderNumber = new Map();
+    const canonicalIdAlias = new Map();
+
+    // Pass 1: all order_create events (deduplicated by id AND orderNumber so offline retries never duplicate rows)
+    for (const ev of decodedEvents) {
+      if (!ev || ev.type !== "order_create" || !ev.order || !ev.order.id) continue;
+      const ordNum = String(ev.order.orderNumber || "").trim().toUpperCase();
+      if (ordNum && idByOrderNumber.has(ordNum)) {
+        const existingId = idByOrderNumber.get(ordNum);
+        canonicalIdAlias.set(ev.order.id, existingId);
+        continue;
+      }
+      ordersMap.set(ev.order.id, { ...ev.order });
+      if (ordNum) {
+        idByOrderNumber.set(ordNum, ev.order.id);
+      }
+    }
+
+    const resolveOrderId = (rawId) => canonicalIdAlias.get(rawId) || rawId;
+
+    // Pass 2: all order_patch events in chronological order (resilient against client/admin clock skew)
+    for (const ev of decodedEvents) {
+      if (!ev || ev.type !== "order_patch" || !ev.orderId) continue;
+      const cid = resolveOrderId(ev.orderId);
+      if (!ordersMap.has(cid)) continue;
+      const target = ordersMap.get(cid);
+      const p = ev.patch || {};
+      if (p.status !== undefined) target.status = p.status;
+      if (p.trackingNumber !== undefined) target.trackingNumber = p.trackingNumber;
+      if (p.courier !== undefined) target.courier = p.courier;
+      if (p.adminNote !== undefined) target.adminNote = p.adminNote;
+      target.customer = target.customer || {};
+      if (p.customerName) target.customer.name = p.customerName;
+      if (p.customerPhone) target.customer.phone = p.customerPhone;
+      if (p.customerCity) target.customer.city = p.customerCity;
+      if (p.customerOffice) target.customer.office = p.customerOffice;
+      if (p.customerNote !== undefined) target.customer.note = p.customerNote;
+      target.updatedAt = ev.updatedAt || formatSofiaNow();
+    }
+
+    // Pass 3: all order_delete events (resilient against clock skew)
+    for (const ev of decodedEvents) {
+      if (!ev || ev.type !== "order_delete" || !ev.orderId) continue;
+      const cid = resolveOrderId(ev.orderId);
+      ordersMap.delete(cid);
+    }
+
+    return Array.from(ordersMap.values()).reverse();
+  }
+
   async function adminLoadBootstrap() {
     if (!unlockedPrivateKey) {
       const restored = await tryRestoreSavedAdminSession();
@@ -1312,37 +1537,17 @@
       (a, b) => Number(a.ts || 0) - Number(b.ts || 0)
     );
 
-    const ordersMap = new Map();
+    const decodedEvents = [];
     for (const env of sortedEnvelopes) {
       try {
         const ev = await decryptEventEnvelope(unlockedPrivateKey, env);
-        if (!ev || !ev.type) continue;
-
-        if (ev.type === "order_create" && ev.order && ev.order.id) {
-          ordersMap.set(ev.order.id, { ...ev.order });
-        } else if (ev.type === "order_patch" && ev.orderId && ordersMap.has(ev.orderId)) {
-          const target = ordersMap.get(ev.orderId);
-          const p = ev.patch || {};
-          if (p.status !== undefined) target.status = p.status;
-          if (p.trackingNumber !== undefined) target.trackingNumber = p.trackingNumber;
-          if (p.courier !== undefined) target.courier = p.courier;
-          if (p.adminNote !== undefined) target.adminNote = p.adminNote;
-          target.customer = target.customer || {};
-          if (p.customerName) target.customer.name = p.customerName;
-          if (p.customerPhone) target.customer.phone = p.customerPhone;
-          if (p.customerCity) target.customer.city = p.customerCity;
-          if (p.customerOffice) target.customer.office = p.customerOffice;
-          if (p.customerNote !== undefined) target.customer.note = p.customerNote;
-          target.updatedAt = ev.updatedAt || formatSofiaNow();
-        } else if (ev.type === "order_delete" && ev.orderId) {
-          ordersMap.delete(ev.orderId);
-        }
+        if (ev && ev.type) decodedEvents.push(ev);
       } catch {
         // skip undecryptable envelope
       }
     }
 
-    const orders = Array.from(ordersMap.values()).reverse();
+    const orders = replayDecodedOrderEvents(decodedEvents);
 
     return {
       ok: true,
@@ -1667,25 +1872,18 @@
   }
 
   async function adminChangePassword(currentPassword, newPassword) {
-    if (!unlockedPrivateKey || !unlockedPkcs8B64) {
+    if (!unlockedPrivateKey) {
       throw new Error("Сесията е изтекла.");
     }
-    if (String(newPassword || "").trim().length < 6) {
+    const trimmedNew = String(newPassword || "").trim();
+    if (trimmedNew.length < 6) {
       throw new Error("Новата парола трябва да бъде поне 6 символа.");
     }
 
     const activeWrap = await resolveActiveWrappedKey();
+    let unwrappedPkcs8Buf;
     try {
-      const curKey = await deriveWrappingKey(
-        currentPassword,
-        b64ToBytes(activeWrap.s),
-        activeWrap.i
-      );
-      await subtle.decrypt(
-        { name: "AES-GCM", iv: b64ToBytes(activeWrap.v) },
-        curKey,
-        b64ToBytes(activeWrap.c)
-      );
+      unwrappedPkcs8Buf = await unwrapPrivateKeyWithPassword(currentPassword, activeWrap);
     } catch {
       throw new Error("Текущата парола е грешна.");
     }
@@ -1693,11 +1891,11 @@
     const newSalt = global.crypto.getRandomValues(new Uint8Array(16));
     const newIv = global.crypto.getRandomValues(new Uint8Array(12));
     const iterations = 210000;
-    const newWrapKey = await deriveWrappingKey(newPassword.trim(), newSalt, iterations);
+    const newWrapKey = await deriveWrappingKey(trimmedNew, newSalt, iterations);
     const newCtBuf = await subtle.encrypt(
       { name: "AES-GCM", iv: newIv },
       newWrapKey,
-      b64ToBytes(unlockedPkcs8B64)
+      unwrappedPkcs8Buf
     );
 
     const updatedAtMs = Math.max(Date.now(), Number(activeWrap.t || 0) + 1);
@@ -1717,10 +1915,11 @@
 
     unlockedKeyVersionMs = updatedAtMs;
     isUsingDefaultPassword = false;
-    localStorage.setItem(
-      ADMIN_SESSION_STORAGE,
-      JSON.stringify({ pkcs8B64: unlockedPkcs8B64, keyVersionMs: updatedAtMs })
-    );
+    await saveNonExtractableAdminKey(unlockedPrivateKey, updatedAtMs);
+    const rememberMe =
+      adminSessionStorageMode === "local" ||
+      Boolean(localStorage.getItem(ADMIN_SESSION_STORAGE));
+    writeAdminSessionMeta(updatedAtMs, rememberMe);
 
     return { ok: true };
   }
@@ -1736,6 +1935,10 @@
 
   const BG_CITY_MAP = {
     sofia: "София",
+    "sofia city": "София",
+    "sofia-city": "София",
+    "sofia-grad": "София",
+    "sofia capital": "София",
     plovdiv: "Пловдив",
     varna: "Варна",
     burgas: "Бургас",
@@ -2564,7 +2767,7 @@
 
           for (const c of candidates) {
             if (!c.city) continue;
-            if (c.city === "София" || c.city.toLowerCase() === "sofia") {
+            if (c.city === "София" || /^sofia(\b|-|\s|$)/i.test(c.city)) {
               sofiaCount++;
             } else {
               const prev = regionalStats.get(c.city) || {
@@ -2591,8 +2794,17 @@
               chosenCity = bestCity;
               chosenRegion = bestMeta.region || bestCity;
             } else {
-              chosenCity = "София";
-              chosenRegion = "София";
+              // Before defaulting to Sofia HQ, check if a non-Sofia BG postal code confirms a regional city
+              let zipCity = "";
+              for (const c of candidates) {
+                const zc = inferBgCityFromPostal(c.postal);
+                if (zc && zc !== "София") {
+                  zipCity = zc;
+                  break;
+                }
+              }
+              chosenCity = zipCity || "София";
+              chosenRegion = zipCity || "София";
             }
           } else {
             // 3. Check 4-digit BG postal code (e.g. 9000–9199 -> Варна)
@@ -3378,10 +3590,18 @@
           }
         }
       } else if (r.op === "unblock_device" && r.vid) {
-        blockedDevicesMap.delete(r.vid);
+        const idsToUnblock = new Set([String(r.vid).toUpperCase()]);
         if (Array.isArray(r.altVids)) {
           for (const av of r.altVids) {
-            if (av) blockedDevicesMap.delete(String(av).toUpperCase());
+            if (av) idsToUnblock.add(String(av).toUpperCase());
+          }
+        }
+        // Delete direct keys AND any alias keys pointing to an entry whose primary vid is being unblocked
+        for (const [k, entry] of Array.from(blockedDevicesMap.entries())) {
+          const keyUpper = String(k).toUpperCase();
+          const entryVidUpper = entry && entry.vid ? String(entry.vid).toUpperCase() : "";
+          if (idsToUnblock.has(keyUpper) || (entryVidUpper && idsToUnblock.has(entryVidUpper))) {
+            blockedDevicesMap.delete(k);
           }
         }
       } else if (r.op === "set_city" && r.ci) {
@@ -3460,11 +3680,20 @@
     const dailyRollups = (visVault && visVault.dailyRollups) || {};
     const analytics = computeVisitorAnalytics(visitsNewestFirst, dailyRollups);
 
+    const uniqueBlockedDevices = Array.from(
+      new Map(
+        Array.from(blockedDevicesMap.values()).map((entry) => [
+          String(entry.vid || "").toUpperCase(),
+          entry,
+        ])
+      ).values()
+    );
+
     return {
       ok: true,
       visits: visitsNewestFirst,
       hiddenVisits: hiddenVisitsNewestFirst,
-      blockedDevices: Array.from(blockedDevicesMap.values()),
+      blockedDevices: uniqueBlockedDevices,
       cityOverrides: Object.fromEntries(cityByIp.entries()),
       cityOverridesBySubnet: Object.fromEntries(cityBySubnet.entries()),
       cityOverridesByVid: Object.fromEntries(cityByVid.entries()),
@@ -3589,6 +3818,8 @@
     adminChangePassword,
     adminSubscribeLive,
     adminSubscribeVisitorsLive,
+    replayDecodedOrderEvents,
+    mutateEventsIndex,
   };
 })(window);
 

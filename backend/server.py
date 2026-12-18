@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import random
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -26,7 +27,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -38,8 +39,28 @@ LOCAL_CACHE_PATH = Path(os.environ.get("NUR_LOCAL_DB_PATH", "/tmp/nur_db_snapsho
 GITHUB_PAT = os.environ.get("NUR_GITHUB_PAT", "").strip()
 GITHUB_DB_REPO = os.environ.get("NUR_DB_REPO", "orhanislam/nur-parfums-db").strip()
 GITHUB_DB_FILE = "db_snapshot.json"
+TRUST_PROXY_HEADERS = os.environ.get("NUR_TRUST_PROXY", "").strip().lower() in ("1", "true", "yes")
 SOFIA_TZ = ZoneInfo("Europe/Sofia")
 BGN_PER_EUR = 1.95583
+
+# Authoritative built-in storefront catalog prices (matches app.js DEFAULT_PRODUCTS & build_seo.py)
+DEFAULT_CATALOG_PRODUCTS: Dict[str, Dict[str, Any]] = {
+    "al-rehab-choco-musk": {"name": "Al-Rehab Choco Musk (Шоко Муск)", "priceEur": 9.0, "type": "perfume"},
+    "al-rehab-musk-al-madinah": {"name": "Al-Rehab Musk Al Madinah (Муск Ал Медина)", "priceEur": 9.0, "type": "perfume"},
+    "al-rehab-white-musk": {"name": "Al-Rehab White Musk (Бял Муск)", "priceEur": 9.0, "type": "perfume"},
+    "al-rehab-zahrat-hawaii": {"name": "Al-Rehab Zahrat Hawaii (Захрат Хавай)", "priceEur": 9.0, "type": "perfume"},
+    "al-rehab-diala": {"name": "Al-Rehab Diala (Диала)", "priceEur": 9.0, "type": "perfume"},
+    "al-rehab-strovolos": {"name": "Al-Rehab Strovolos (Струволос)", "priceEur": 9.0, "type": "perfume"},
+    "al-rehab-diwan": {"name": "Al-Rehab Diwan (Диван)", "priceEur": 9.0, "type": "perfume"},
+    "al-rehab-blue": {"name": "Al-Rehab Blue (Блу Ал-Рехаб)", "priceEur": 9.0, "type": "perfume"},
+    "rug-cream-copper-gold": {
+        "name": "Кадифен Килим (Сеждаде) с Противоплъзгаща Основа",
+        "priceEur": 14.0,
+        "type": "rug",
+    },
+}
+
+TELEGRAM_BOT_TOKEN_RE = re.compile(r"^\d+:[A-Za-z0-9_-]{20,}$")
 
 OrderStatus = Literal["new", "confirmed", "shipped", "delivered", "cancelled"]
 
@@ -102,13 +123,19 @@ class StoreState:
         self.order_attempts: Dict[str, List[float]] = {}
 
     def save_local(self) -> None:
+        tmp_path: Optional[Path] = None
         try:
             LOCAL_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-            tmp_path = LOCAL_CACHE_PATH.with_suffix(".tmp")
+            tmp_path = LOCAL_CACHE_PATH.parent / f"{LOCAL_CACHE_PATH.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
             tmp_path.write_text(json.dumps(self.data, ensure_ascii=False, indent=2), encoding="utf-8")
             tmp_path.replace(LOCAL_CACHE_PATH)
         except Exception as exc:
             logger.warning("Local cache write failed: %s", exc)
+            if tmp_path is not None and tmp_path.exists():
+                try:
+                    tmp_path.unlink()
+                except Exception:
+                    pass
 
     def load_local(self) -> bool:
         if not LOCAL_CACHE_PATH.exists():
@@ -143,44 +170,51 @@ class StoreState:
             "User-Agent": "nur-pazar-server",
         }
         url = f"https://api.github.com/repos/{GITHUB_DB_REPO}/contents/{GITHUB_DB_FILE}"
-        try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                resp = await client.get(url, headers=headers)
-                if resp.status_code == 404:
-                    logger.info("Remote db_snapshot.json not found yet; creating initial snapshot.")
-                    self.load_local()
-                    await self.sync_to_github("chore: initialize db_snapshot.json")
-                    return True
-                resp.raise_for_status()
-                body = resp.json()
-                self.remote_sha = body.get("sha")
-                b64_text = (body.get("content") or "").replace("\n", "")
-                if b64_text:
-                    raw_bytes = base64.b64decode(b64_text)
-                elif body.get("git_url"):
-                    blob_resp = await client.get(body["git_url"], headers=headers)
-                    blob_resp.raise_for_status()
-                    blob_b64 = (blob_resp.json().get("content") or "").replace("\n", "")
-                    raw_bytes = base64.b64decode(blob_b64)
-                else:
-                    raise RuntimeError("Empty content in GitHub response")
+        needs_init_sync = False
+        async with self.sync_lock:
+            try:
+                async with httpx.AsyncClient(timeout=15.0) as client:
+                    resp = await client.get(url, headers=headers)
+                    if resp.status_code == 404:
+                        logger.info("Remote db_snapshot.json not found yet; creating initial snapshot.")
+                        self.load_local()
+                        needs_init_sync = True
+                    else:
+                        resp.raise_for_status()
+                        body = resp.json()
+                        self.remote_sha = body.get("sha")
+                        b64_text = (body.get("content") or "").replace("\n", "")
+                        if b64_text:
+                            raw_bytes = base64.b64decode(b64_text)
+                        elif body.get("git_url"):
+                            blob_resp = await client.get(body["git_url"], headers=headers)
+                            blob_resp.raise_for_status()
+                            blob_b64 = (blob_resp.json().get("content") or "").replace("\n", "")
+                            raw_bytes = base64.b64decode(blob_b64)
+                        else:
+                            raise RuntimeError("Empty content in GitHub response")
 
-                loaded = json.loads(raw_bytes.decode("utf-8"))
-                self._merge_loaded(loaded)
-                self.save_local()
-                self.last_synced_at = format_bg_datetime()
-                self.last_sync_error = None
-                logger.info(
-                    "Loaded %d orders and %d custom products from private repo %s.",
-                    len(self.data.get("orders", [])),
-                    len(self.data.get("customProducts", [])),
-                    GITHUB_DB_REPO,
-                )
-                return True
-        except Exception as exc:
-            self.last_sync_error = str(exc)
-            logger.error("Failed loading remote snapshot: %s", exc)
-            return self.load_local()
+                        loaded = json.loads(raw_bytes.decode("utf-8"))
+                        self._merge_loaded(loaded)
+                        self.save_local()
+                        self.last_synced_at = format_bg_datetime()
+                        self.last_sync_error = None
+                        logger.info(
+                            "Loaded %d orders and %d custom products from private repo %s.",
+                            len(self.data.get("orders", [])),
+                            len(self.data.get("customProducts", [])),
+                            GITHUB_DB_REPO,
+                        )
+                        return True
+            except Exception as exc:
+                self.last_sync_error = str(exc)
+                logger.error("Failed loading remote snapshot: %s", exc)
+                return self.load_local()
+
+        if needs_init_sync:
+            await self.sync_to_github("chore: initialize db_snapshot.json")
+            return True
+        return False
 
     async def sync_to_github(self, commit_msg: str = "chore: sync Nur Pazar store state") -> None:
         self.save_local()
@@ -266,14 +300,22 @@ app.add_middleware(
 
 
 def get_client_ip(request: Request) -> str:
-    xff = request.headers.get("x-forwarded-for")
-    if xff:
-        return xff.split(",")[0].strip()
+    if TRUST_PROXY_HEADERS:
+        xff = request.headers.get("x-forwarded-for")
+        if xff:
+            parts = [p.strip() for p in xff.split(",") if p.strip()]
+            if parts:
+                return parts[0]
     return request.client.host if request.client else "unknown"
 
 
 def check_rate_limit(bucket: Dict[str, List[float]], key: str, max_hits: int, window_sec: float) -> bool:
     now = time.time()
+    # Periodically prune expired IP entries so rate-limit maps stay bounded in memory
+    if len(bucket) > 500:
+        stale_keys = [k for k, ts_list in bucket.items() if not any(now - t < window_sec for t in ts_list)]
+        for k in stale_keys:
+            bucket.pop(k, None)
     arr = [t for t in bucket.get(key, []) if now - t < window_sec]
     if len(arr) >= max_hits:
         bucket[key] = arr
@@ -625,28 +667,106 @@ async def api_get_catalog():
 EXTRA_ITEM_CART_DISCOUNT_EUR = 2.0
 
 
-@app.post("/api/orders")
-async def api_create_order(payload: OrderCreateIn, request: Request):
-    ip = get_client_ip(request)
-    if not check_rate_limit(STORE.order_attempts, ip, max_hits=20, window_sec=600):
-        raise HTTPException(status_code=429, detail="Твърде много заявки. Моля, опитайте след малко.")
+def resolve_catalog_product_authoritative(product_id: str) -> Optional[Dict[str, Any]]:
+    pid = (product_id or "").strip()
+    if not pid:
+        return None
+    overrides = STORE.data.get("productOverrides") or {}
+    ov = overrides.get(pid) or {}
+    if ov.get("hidden"):
+        return None
+
+    custom_match = next(
+        (cp for cp in (STORE.data.get("customProducts") or []) if cp.get("id") == pid),
+        None,
+    )
+    base = custom_match or DEFAULT_CATALOG_PRODUCTS.get(pid)
+    if base is None:
+        return None
+
+    raw_price = ov.get("priceEur") if ov.get("priceEur") is not None else base.get("priceEur")
+    if raw_price is None or float(raw_price) <= 0:
+        return None
+
+    raw_qty = ov.get("stockQty")
+    if raw_qty is None and custom_match is not None:
+        raw_qty = custom_match.get("stockQty")
+    stock_qty = normalize_stock_qty(raw_qty)
+
+    raw_in_stock = ov.get("inStock") if ov.get("inStock") is not None else base.get("inStock", True)
+    in_stock = (stock_qty > 0 and raw_in_stock is not False) if stock_qty is not None else bool(raw_in_stock)
+
+    return {
+        "id": pid,
+        "name": str(ov.get("name") or base.get("name") or pid).strip(),
+        "priceEur": round(float(raw_price), 2),
+        "stockQty": stock_qty,
+        "inStock": in_stock,
+    }
+
+
+async def _create_order_internal(payload: OrderCreateIn, request: Request, *, is_admin: bool = False):
+    if not is_admin:
+        ip = get_client_ip(request)
+        if not check_rate_limit(STORE.order_attempts, ip, max_hits=20, window_sec=600):
+            raise HTTPException(status_code=429, detail="Твърде много заявки. Моля, опитайте след малко.")
+
+    # Idempotency on retries: if exact orderNumber already exists for same phone, return it without duplicate creation
+    if payload.orderNumber:
+        pref_num = payload.orderNumber.strip().upper()
+        req_phone_digits = "".join(ch for ch in (payload.customer.phone or "") if ch.isdigit())
+        existing_match = next(
+            (o for o in STORE.data.get("orders", []) if str(o.get("orderNumber") or "").upper() == pref_num),
+            None,
+        )
+        if existing_match is not None:
+            ex_digits = "".join(
+                ch for ch in ((existing_match.get("customer") or {}).get("phone") or "") if ch.isdigit()
+            )
+            if req_phone_digits and ex_digits and req_phone_digits[-6:] == ex_digits[-6:]:
+                public_existing = {k: v for k, v in existing_match.items() if k != "adminNote"}
+                return {"ok": True, "order": public_existing, "idempotent": True}
+
+    resolved_source = (payload.source or "admin_manual") if is_admin else "storefront"
+
+    # Aggregate requested quantities per productId for accurate stock enforcement
+    requested_qty_by_pid: Dict[str, int] = {}
+    for item in payload.items:
+        pid = item.productId.strip()
+        requested_qty_by_pid[pid] = requested_qty_by_pid.get(pid, 0) + int(item.qty)
 
     order_items: List[Dict[str, Any]] = []
     items_subtotal_eur = 0.0
     total_qty = 0
     for item in payload.items:
-        line_price = round(float(item.priceEur), 2)
+        pid = item.productId.strip()
         qty = int(item.qty)
+        cat_prod = resolve_catalog_product_authoritative(pid)
+        if cat_prod is None:
+            raise HTTPException(status_code=400, detail=f"Невалиден или скрит артикул: {pid}")
+        if resolved_source != "admin_demo":
+            if not cat_prod["inStock"] or (cat_prod["stockQty"] is not None and cat_prod["stockQty"] == 0):
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Артикулът „{cat_prod['name']}“ в момента е изчерпан.",
+                )
+            if cat_prod["stockQty"] is not None and requested_qty_by_pid[pid] > cat_prod["stockQty"]:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Недостатъчна наличност за „{cat_prod['name']}“ (налични {cat_prod['stockQty']} бр.).",
+                )
+
+        # Always compute authoritative unit price from server catalog (never trust client priceEur!)
+        line_price = cat_prod["priceEur"]
         items_subtotal_eur += line_price * qty
         total_qty += qty
         img_str = item.image
-        # Avoid storing huge base64 images inside each order row if standard relative path isn't used
-        if img_str.startswith("data:") and len(img_str) > 35_000:
+        if img_str.strip().lower().startswith("data:"):
             img_str = "images/choco-musk.jpg?v=3"
         order_items.append(
             {
-                "productId": item.productId.strip(),
-                "name": item.name.strip(),
+                "productId": pid,
+                "name": cat_prod["name"],
                 "subtitle": item.subtitle.strip(),
                 "image": img_str,
                 "priceEur": line_price,
@@ -666,7 +786,7 @@ async def api_create_order(payload: OrderCreateIn, request: Request):
     lookup_key = secrets.token_urlsafe(18)
 
     stock_deducted_map: Dict[str, int] = {}
-    if (payload.source or "storefront") != "admin_demo":
+    if resolved_source != "admin_demo":
         stock_deducted_map = adjust_server_stock(order_items, direction=-1)
 
     order_obj: Dict[str, Any] = {
@@ -696,7 +816,7 @@ async def api_create_order(payload: OrderCreateIn, request: Request):
         "subtotalBgn": round(subtotal_eur * BGN_PER_EUR, 2),
         "stockDeductedMap": stock_deducted_map,
         "lookupKey": lookup_key,
-        "source": payload.source or "storefront",
+        "source": resolved_source,
     }
 
     STORE.data.setdefault("orders", []).insert(0, order_obj)
@@ -706,6 +826,11 @@ async def api_create_order(payload: OrderCreateIn, request: Request):
     # Return public receipt including lookupKey for this customer's browser
     public_order = {k: v for k, v in order_obj.items() if k != "adminNote"}
     return {"ok": True, "order": public_order}
+
+
+@app.post("/api/orders")
+async def api_create_order(payload: OrderCreateIn, request: Request):
+    return await _create_order_internal(payload, request, is_admin=False)
 
 
 @app.post("/api/orders/status-check")
@@ -768,7 +893,8 @@ async def api_admin_login(payload: AdminLoginIn, request: Request):
             detail="Твърде много неуспешни опити. Моля, изчакайте 15 минути.",
         )
 
-    if not verify_admin_password(payload.password):
+    password_ok = await asyncio.to_thread(verify_admin_password, payload.password)
+    if not password_ok:
         raise HTTPException(status_code=401, detail="Грешна админ парола.")
 
     # Reset failed attempts on success
@@ -823,8 +949,9 @@ async def api_admin_bootstrap(refresh: int = 0):
 
 @app.post("/api/admin/orders", dependencies=[Depends(require_admin)])
 async def api_admin_create_manual_order(payload: OrderCreateIn, request: Request):
-    payload.source = "admin_manual"
-    return await api_create_order(payload, request)
+    if payload.source not in ("admin_manual", "admin_demo"):
+        payload.source = "admin_manual"
+    return await _create_order_internal(payload, request, is_admin=True)
 
 
 @app.patch("/api/admin/orders/{order_id}", dependencies=[Depends(require_admin)])
@@ -972,7 +1099,10 @@ async def api_admin_override_product(product_id: str, payload: ProductOverrideIn
         if val is not None:
             cur[field] = round(float(val), 2) if field == "priceEur" else val
 
-    if payload.inStock is False and payload.stockQty is None and not payload.clearStockQty:
+    # Enforce strict invariant: stockQty == 0 ALWAYS means inStock == False
+    if cur.get("stockQty") == 0 and payload.stockQty == 0:
+        cur["inStock"] = False
+    elif payload.inStock is False and payload.stockQty is None and not payload.clearStockQty:
         if cur.get("stockQty") is not None:
             cur["stockQty"] = 0
     elif payload.inStock is True and payload.stockQty is None and not payload.clearStockQty:
@@ -1078,7 +1208,8 @@ async def api_admin_delete_product(product_id: str):
 
 @app.post("/api/admin/password", dependencies=[Depends(require_admin)])
 async def api_admin_change_password(payload: PasswordChangeIn):
-    if not verify_admin_password(payload.currentPassword):
+    current_ok = await asyncio.to_thread(verify_admin_password, payload.currentPassword)
+    if not current_ok:
         raise HTTPException(status_code=400, detail="Текущата парола е грешна.")
 
     new_pw = payload.newPassword.strip()
@@ -1087,7 +1218,9 @@ async def api_admin_change_password(payload: PasswordChangeIn):
 
     salt = secrets.token_hex(16)
     iterations = 200_000
-    dk = hashlib.pbkdf2_hmac("sha256", new_pw.encode("utf-8"), salt.encode("utf-8"), iterations).hex()
+    dk = await asyncio.to_thread(
+        lambda: hashlib.pbkdf2_hmac("sha256", new_pw.encode("utf-8"), salt.encode("utf-8"), iterations).hex()
+    )
 
     STORE.data["auth"] = {
         "salt": salt,
@@ -1107,6 +1240,11 @@ async def api_admin_update_settings(payload: AdminSettingsIn):
     settings = STORE.data.setdefault("settings", {})
     if payload.telegramBotToken is not None:
         tok = payload.telegramBotToken.strip()
+        if tok and not TELEGRAM_BOT_TOKEN_RE.match(tok):
+            raise HTTPException(
+                status_code=400,
+                detail="Невалиден формат на Telegram Bot Token (очаква се 123456:ABC...).",
+            )
         # Empty string clears it; non-empty updates it
         settings["telegramBotToken"] = tok
     if payload.telegramChatId is not None:
@@ -1147,6 +1285,7 @@ ALLOWED_STATIC_FILES = {
     "robots.txt",
     "sitemap.xml",
     "favicon.ico",
+    "e4c9a71b8f2d4e609c3a5b1d7f8e2c40.txt",
 }
 
 
@@ -1175,7 +1314,7 @@ async def serve_robots_txt(request: Request):
 @app.get("/admin")
 @app.get("/admin/")
 async def serve_admin_short():
-    return FileResponse(ROOT_DIR / "admin.html")
+    return RedirectResponse(url="/admin.html", status_code=307)
 
 
 @app.get("/musk-parfumi")
