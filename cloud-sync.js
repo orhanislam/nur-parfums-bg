@@ -30,12 +30,13 @@
     publicKeyRawB64:
       "BCgv84t1rVsOWNeiJrWtaxsby8ZK7zWo9xu3yxGVWeuVA4PTnZcW20Exgg2U9bH275VYB4ZwmdP/3IVX/Rw4Q70=",
     fallbackWrappedPrivateKey: {
-      s: "qOyen8gbuI95iIOEchdMPg==",
-      v: "0DVjqlLzyOjMCGrm",
+      s: "1sQMxRQisj1Hdd0r5f42xA==",
+      v: "GkQuWLiukUUs8f4/",
       i: 210000,
-      c: "miPcTKKQLWy+rWmU9kJZ2nyjG757Nq9HzxzHe+21zJA6jKh2TtUtbFkPIuIvQw3ESCmDyg7SBZQyxieshTyJSW3vuvA4mxNph7klQrbtoYU6IeqyxHh5S4mQJ8nTJXXiuhikQQQMQx6BOdYtWAi8B5uQad1L3K0/eeptt15uNDfeU006gw5fnajaoOmtounfJzEZTccEQPKdwg==",
+      c: "9KN4wyHoc/oGc/4KDsMrmIfuVje5O37rPfvVDljwqlIyvrqq+tWXY0mSsBBF4FrrjbxryJKJ/BfYOqXzeegiIjqoUpES/Qjv8ltk/FlXzBeEV/A4nVWWmRh1OZ8ycSBdeJmCA1OpTD1STkt0HM/3mTano4CAoFtHke3/rneChNejnwhCyqKoAPB334eoRJEqnIqITgDXzagwIw==",
       d: 0,
-      t: 1797202541259,
+      t: 1797702621507,
+      sig: "LLOJ7Kd/YFck8ZzKn20hY4VaptnbvYMrhkkyOVqsyQQZRPy2z79to618ialrZ08SOJ+305qoqCb7yPKVIokQVA==",
     },
     adRenderEnvelope: {
       k: "p256",
@@ -65,6 +66,7 @@
 
   let cachedPublicKey = null;
   let unlockedPrivateKey = null;
+  let unlockedSigningKey = null;
   let unlockedPkcs8B64 = null;
   let unlockedKeyVersionMs = 0;
   let isUsingDefaultPassword = true;
@@ -270,18 +272,11 @@
   }
 
   async function signAdminMessage(messageStr) {
-    if (!unlockedPkcs8B64 || !subtle) return null;
+    if (!unlockedSigningKey || !subtle) return null;
     try {
-      const signKey = await subtle.importKey(
-        "pkcs8",
-        b64ToBytes(unlockedPkcs8B64),
-        { name: "ECDSA", namedCurve: "P-256" },
-        false,
-        ["sign"]
-      );
       const sigBuf = await subtle.sign(
         { name: "ECDSA", hash: "SHA-256" },
-        signKey,
+        unlockedSigningKey,
         new TextEncoder().encode(String(messageStr))
       );
       return bytesToB64(sigBuf);
@@ -1048,7 +1043,7 @@
     if (pids.length === 0) return { adjusted: {}, changed: false };
 
     // Unauthenticated customer storefront orders use scoped stock_decrement (never unsigned full catalog overwrites)
-    if (!unlockedPkcs8B64) {
+    if (!unlockedSigningKey) {
       if (direction >= 0) {
         return { adjusted: {}, changed: false };
       }
@@ -1356,14 +1351,14 @@
     });
   }
 
-  async function saveNonExtractableAdminKey(cryptoKey, keyVersionMs) {
+  async function saveNonExtractableAdminKey(cryptoKey, signingKey, keyVersionMs) {
     const db = await openAdminKeyDb();
     if (!db) return false;
     return new Promise((resolve) => {
       try {
         const tx = db.transaction(ADMIN_IDB_STORE, "readwrite");
         tx.objectStore(ADMIN_IDB_STORE).put(
-          { key: cryptoKey, keyVersionMs: Number(keyVersionMs || 0) },
+          { key: cryptoKey, signKey: signingKey || null, keyVersionMs: Number(keyVersionMs || 0) },
           ADMIN_IDB_KEY
         );
         tx.oncomplete = () => {
@@ -1462,7 +1457,7 @@
   }
 
   async function tryRestoreSavedAdminSession() {
-    if (unlockedPrivateKey) return true;
+    if (unlockedPrivateKey && unlockedSigningKey) return true;
     const localRaw = localStorage.getItem(ADMIN_SESSION_STORAGE);
     const sessionRaw = sessionStorage.getItem(ADMIN_SESSION_STORAGE);
     const raw = localRaw || sessionRaw;
@@ -1484,19 +1479,28 @@
       }
 
       if (saved.pkcs8B64) {
-        // One-time migration: import legacy raw PKCS#8 as non-extractable CryptoKey and strip raw key from Web Storage
+        // One-time migration: import legacy raw PKCS#8 as non-extractable ECDH + ECDSA CryptoKeys and strip raw key from Web Storage
+        const pkcs8Bytes = b64ToBytes(saved.pkcs8B64);
         const imported = await subtle.importKey(
           "pkcs8",
-          b64ToBytes(saved.pkcs8B64),
+          pkcs8Bytes,
           { name: "ECDH", namedCurve: "P-256" },
           false,
           ["deriveBits"]
         );
+        const importedSign = await subtle.importKey(
+          "pkcs8",
+          pkcs8Bytes,
+          { name: "ECDSA", namedCurve: "P-256" },
+          false,
+          ["sign"]
+        );
         unlockedPrivateKey = imported;
+        unlockedSigningKey = importedSign;
         unlockedPkcs8B64 = null;
         unlockedKeyVersionMs = Number(activeWrap.t || saved.keyVersionMs || 0);
         isUsingDefaultPassword = Boolean(activeWrap.d);
-        await saveNonExtractableAdminKey(imported, unlockedKeyVersionMs);
+        await saveNonExtractableAdminKey(imported, importedSign, unlockedKeyVersionMs);
         writeAdminSessionMeta(unlockedKeyVersionMs, isLocal);
         ensureOwnerLocalIdentity();
         return true;
@@ -1504,7 +1508,7 @@
 
       if (saved.mode === "idb") {
         const stored = await loadNonExtractableAdminKey();
-        if (!stored || !stored.key) {
+        if (!stored || !stored.key || !stored.signKey) {
           adminLogout();
           return false;
         }
@@ -1517,6 +1521,7 @@
           return false;
         }
         unlockedPrivateKey = stored.key;
+        unlockedSigningKey = stored.signKey;
         unlockedPkcs8B64 = null;
         unlockedKeyVersionMs = Number(activeWrap.t || saved.keyVersionMs || 0);
         isUsingDefaultPassword = Boolean(activeWrap.d);
@@ -1556,12 +1561,19 @@
       false,
       ["deriveBits"]
     );
+    unlockedSigningKey = await subtle.importKey(
+      "pkcs8",
+      unwrappedBuf,
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["sign"]
+    );
     // Never keep raw private key bytes in web storage or long-lived JS globals
     unlockedPkcs8B64 = null;
     unlockedKeyVersionMs = Number(activeWrap.t || Date.now());
     isUsingDefaultPassword = Boolean(activeWrap.d);
 
-    await saveNonExtractableAdminKey(unlockedPrivateKey, unlockedKeyVersionMs);
+    await saveNonExtractableAdminKey(unlockedPrivateKey, unlockedSigningKey, unlockedKeyVersionMs);
     writeAdminSessionMeta(unlockedKeyVersionMs, Boolean(rememberMe));
     ensureOwnerLocalIdentity();
 
@@ -1573,6 +1585,7 @@
 
   function adminLogout() {
     unlockedPrivateKey = null;
+    unlockedSigningKey = null;
     unlockedPkcs8B64 = null;
     decryptedVisitorCache.clear();
     decryptedVisitorRuleCache.clear();
@@ -1582,7 +1595,7 @@
   }
 
   function isAdminUnlocked() {
-    return Boolean(unlockedPrivateKey);
+    return Boolean(unlockedPrivateKey && unlockedSigningKey);
   }
 
   async function pollNtfyTopicEnvelopes(topic, idPrefix = "") {
@@ -1937,7 +1950,7 @@
   }
 
   async function savePublicCatalogUpdate(updaterFn, opts = {}) {
-    if (!unlockedPkcs8B64) {
+    if (!unlockedSigningKey) {
       throw new Error("Необходим е админ достъп за промяна на каталога.");
     }
     const current = await getPublicCatalog(true);
@@ -2143,7 +2156,7 @@
   }
 
   async function adminChangePassword(currentPassword, newPassword) {
-    if (!unlockedPrivateKey) {
+    if (!unlockedPrivateKey || !unlockedSigningKey) {
       throw new Error("Сесията е изтекла.");
     }
     const trimmedNew = String(newPassword || "").trim();
@@ -2191,7 +2204,7 @@
 
     unlockedKeyVersionMs = updatedAtMs;
     isUsingDefaultPassword = false;
-    await saveNonExtractableAdminKey(unlockedPrivateKey, updatedAtMs);
+    await saveNonExtractableAdminKey(unlockedPrivateKey, unlockedSigningKey, updatedAtMs);
     const rememberMe =
       adminSessionStorageMode === "local" ||
       Boolean(localStorage.getItem(ADMIN_SESSION_STORAGE));
