@@ -1602,7 +1602,21 @@
     window.addEventListener("resize", syncTopBarThemeColor, { passive: true });
 
     document.getElementById("hero-featured-open-btn")?.addEventListener("click", () => {
-      openQuickView("al-rehab-choco-musk");
+      if (state.activeCategory === "rug" || state.favoritesOnly || state.searchQuery.trim()) {
+        state.activeCategory = "all";
+        state.favoritesOnly = false;
+        state.searchQuery = "";
+        const searchInput = document.getElementById("catalog-search-input");
+        if (searchInput) searchInput.value = "";
+        syncCategoryTabs();
+        renderCatalog();
+      }
+      const target = document.getElementById("perfumes-grid") || document.getElementById("perfumes-section");
+      if (target) {
+        const headerHeight = document.querySelector(".site-header")?.getBoundingClientRect().height || 0;
+        const top = target.getBoundingClientRect().top + window.scrollY - headerHeight - 12;
+        window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+      }
     });
 
     document.getElementById("category-tabs")?.addEventListener("click", (e) => {
