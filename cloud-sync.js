@@ -2678,7 +2678,11 @@
       .toLowerCase();
 
     if (refHost && refHost !== ownHost && refHost !== "nurpazar.com") {
-      if (refHost.includes("tiktok."))
+      if (
+        refHost.includes("tiktok.") ||
+        refHost.includes("tiktoklinksafety.") ||
+        refHost.includes("tiktokv.")
+      )
         return withMeta("TikTok", utmCampaign ? `Кампания: ${utmCampaign}` : refHost);
       if (refHost.includes("instagram.")) return withMeta("Instagram", refHost);
       if (refHost.includes("facebook.") || refHost.includes("fb.com") || refHost.includes("m.facebook"))
