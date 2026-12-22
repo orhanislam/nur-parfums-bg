@@ -944,15 +944,9 @@ def render_pdp_cart_script(prefix: str) -> str:
     }});
     try {{
       window.NurCloud && window.NurCloud.getOrCaptureTrafficAttribution && window.NurCloud.getOrCaptureTrafficAttribution();
-      if (typeof window.requestIdleCallback === "function") {{
-        window.requestIdleCallback(function () {{
-          window.NurCloud && window.NurCloud.trackStorefrontVisit && window.NurCloud.trackStorefrontVisit();
-        }}, {{ timeout: 1200 }});
-      }} else {{
-        setTimeout(function () {{
-          window.NurCloud && window.NurCloud.trackStorefrontVisit && window.NurCloud.trackStorefrontVisit();
-        }}, 200);
-      }}
+      setTimeout(function () {{
+        window.NurCloud && window.NurCloud.trackStorefrontVisit && window.NurCloud.trackStorefrontVisit();
+      }}, 30);
     }} catch (e) {{}}
   }})();
   </script>"""

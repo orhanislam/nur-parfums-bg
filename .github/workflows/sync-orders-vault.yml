@@ -182,7 +182,7 @@ jobs:
           def poll_ntfy_topic(topic, prefix=""):
               envelopes = []
               req = urllib.request.Request(
-                  f"https://ntfy.sh/{topic}/json?poll=1&since=12h",
+                  f"https://ntfy.sh/{topic}/json?poll=1&since=all",
                   headers={"User-Agent": "nur-vault-compactor"},
               )
               with urllib.request.urlopen(req, timeout=20) as r:

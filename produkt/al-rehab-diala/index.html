@@ -479,7 +479,7 @@
       </div>
     </div>
   </footer>
-  <script src="../../cloud-sync.js?v=20"></script>
+  <script src="../../cloud-sync.js?v=22"></script>
   <script>
   (function () {
     "use strict";
@@ -499,15 +499,9 @@
     });
     try {
       window.NurCloud && window.NurCloud.getOrCaptureTrafficAttribution && window.NurCloud.getOrCaptureTrafficAttribution();
-      if (typeof window.requestIdleCallback === "function") {
-        window.requestIdleCallback(function () {
-          window.NurCloud && window.NurCloud.trackStorefrontVisit && window.NurCloud.trackStorefrontVisit();
-        }, { timeout: 1200 });
-      } else {
-        setTimeout(function () {
-          window.NurCloud && window.NurCloud.trackStorefrontVisit && window.NurCloud.trackStorefrontVisit();
-        }, 200);
-      }
+      setTimeout(function () {
+        window.NurCloud && window.NurCloud.trackStorefrontVisit && window.NurCloud.trackStorefrontVisit();
+      }, 30);
     } catch (e) {}
   })();
   </script>

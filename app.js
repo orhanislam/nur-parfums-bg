@@ -1939,11 +1939,7 @@
         // non-blocking
       }
     };
-    if (typeof window.requestIdleCallback === "function") {
-      window.requestIdleCallback(run, { timeout: 1200 });
-    } else {
-      setTimeout(run, 150);
-    }
+    setTimeout(run, 30);
   }
 
   window.addEventListener("online", () => {

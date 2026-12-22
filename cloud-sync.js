@@ -1601,7 +1601,7 @@
   async function pollNtfyTopicEnvelopes(topic, idPrefix = "") {
     if (!topic) return [];
     try {
-      const resp = await fetch(`https://ntfy.sh/${topic}/json?poll=1&since=12h`, {
+      const resp = await fetch(`https://ntfy.sh/${topic}/json?poll=1&since=all`, {
         method: "GET",
         credentials: "omit",
         cache: "no-store",
@@ -2892,7 +2892,39 @@
     return "";
   }
 
-  async function resolveVisitorGeoCookieless() {
+  function resolveTimezoneGeoFallback() {
+    let tz = "";
+    try {
+      tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    } catch {
+      // ignore
+    }
+    const tzMap = {
+      "Europe/Sofia": { cc: "BG", cn: "България", ci: "" },
+      "Europe/Istanbul": { cc: "TR", cn: "Турция", ci: "" },
+      "Europe/Berlin": { cc: "DE", cn: "Германия", ci: "" },
+      "Europe/London": { cc: "GB", cn: "Великобритания", ci: "" },
+      "Europe/Amsterdam": { cc: "NL", cn: "Нидерландия", ci: "" },
+      "Europe/Brussels": { cc: "BE", cn: "Белгия", ci: "" },
+      "Europe/Vienna": { cc: "AT", cn: "Австрия", ci: "" },
+      "Europe/Madrid": { cc: "ES", cn: "Испания", ci: "" },
+      "Europe/Paris": { cc: "FR", cn: "Франция", ci: "" },
+      "Europe/Rome": { cc: "IT", cn: "Италия", ci: "" },
+      "Europe/Athens": { cc: "GR", cn: "Гърция", ci: "" },
+      "Europe/Bucharest": { cc: "RO", cn: "Румъния", ci: "" },
+    };
+    const fallback = tzMap[tz] || { cc: "", cn: tz || "Неизвестна локация", ci: "" };
+    return {
+      ip: "",
+      cc: fallback.cc,
+      cn: fallback.cn,
+      ci: fallback.ci,
+      rg: "",
+      isp: "",
+    };
+  }
+
+  async function resolveVisitorGeoCookieless(options = {}) {
     // Query 4 truly independent IPv4-first cookieless GeoIP engines in parallel (CORS *, zero Set-Cookie):
     // 1) IPinfo (active measurement + PTR + postal)
     // 2) GeoJS IPv4 (MaxMind GeoLite2)
@@ -2900,12 +2932,59 @@
     // 4) ipapi.is (independent RIR/WHOIS + PTR routing DB)
     // Using IPv4-first endpoints prevents dual-stack phones from mixing rotating IPv6 SLAAC
     // addresses with stale IP2Location IPv6 town guesses (such as Yambol for Varna carriers).
-    const [pInfo, pGeoJs, pDbIp, pIpApiIs] = await Promise.all([
-      fetchJsonWithTimeoutCookieless("https://ipinfo.io/json", 2400),
-      fetchJsonWithTimeoutCookieless("https://ipv4.geojs.io/v1/ip/geo.json", 2400),
-      fetchJsonWithTimeoutCookieless("https://api.db-ip.com/v2/free/self", 2400),
-      fetchJsonWithTimeoutCookieless("https://api.ipapi.is/", 2400),
-    ]);
+    const fastDeadlineMs = Number(options && options.fastDeadlineMs) || 0;
+    const primaryTimeoutMs = fastDeadlineMs > 0 ? Math.max(650, Math.min(2400, fastDeadlineMs)) : 2400;
+    const fallbackTimeoutMs = fastDeadlineMs > 0 ? Math.max(600, Math.min(1000, fastDeadlineMs)) : 2300;
+
+    const urls = [
+      "https://ipinfo.io/json",
+      "https://ipv4.geojs.io/v1/ip/geo.json",
+      "https://api.db-ip.com/v2/free/self",
+      "https://api.ipapi.is/",
+    ];
+    const results = [null, null, null, null];
+
+    if (fastDeadlineMs > 0) {
+      await new Promise((resolve) => {
+        let settled = 0;
+        let goodCount = 0;
+        let done = false;
+        let graceTimer = null;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          if (hardTimer) clearTimeout(hardTimer);
+          if (graceTimer) clearTimeout(graceTimer);
+          resolve();
+        };
+        const hardTimer = setTimeout(finish, primaryTimeoutMs + 60);
+        urls.forEach((url, idx) => {
+          fetchJsonWithTimeoutCookieless(url, primaryTimeoutMs)
+            .then((data) => {
+              results[idx] = data;
+              if (data) {
+                goodCount++;
+                // Once >=2 GeoIP DBs agree/respond, wait at most 250ms more for slower stragglers
+                if (goodCount >= 2 && !graceTimer) {
+                  graceTimer = setTimeout(finish, 250);
+                }
+              }
+            })
+            .catch(() => {})
+            .finally(() => {
+              settled++;
+              if (settled >= urls.length) finish();
+            });
+        });
+      });
+    } else {
+      const all = await Promise.all(
+        urls.map((u) => fetchJsonWithTimeoutCookieless(u, primaryTimeoutMs))
+      );
+      for (let i = 0; i < all.length; i++) results[i] = all[i];
+    }
+
+    const [pInfo, pGeoJs, pDbIp, pIpApiIs] = results;
 
     const candidates = [];
 
@@ -2985,8 +3064,8 @@
     // Pure IPv6-only or strict firewall fallback
     if (candidates.length === 0) {
       const [dGeo, pFree] = await Promise.all([
-        fetchJsonWithTimeoutCookieless("https://get.geojs.io/v1/ip/geo.json", 2300),
-        fetchJsonWithTimeoutCookieless("https://free.freeipapi.com/api/v1/json", 2300),
+        fetchJsonWithTimeoutCookieless("https://get.geojs.io/v1/ip/geo.json", fallbackTimeoutMs),
+        fetchJsonWithTimeoutCookieless("https://free.freeipapi.com/api/v1/json", fallbackTimeoutMs),
       ]);
       if (dGeo && (dGeo.country_code || dGeo.ip)) {
         const cc = normalizeCountryCode(dGeo.country_code);
@@ -3128,35 +3207,7 @@
     }
 
     // Strict adblocker / offline timezone fallback (100% cookieless)
-    let tz = "";
-    try {
-      tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-    } catch {
-      // ignore
-    }
-    const tzMap = {
-      "Europe/Sofia": { cc: "BG", cn: "България", ci: "" },
-      "Europe/Istanbul": { cc: "TR", cn: "Турция", ci: "" },
-      "Europe/Berlin": { cc: "DE", cn: "Германия", ci: "" },
-      "Europe/London": { cc: "GB", cn: "Великобритания", ci: "" },
-      "Europe/Amsterdam": { cc: "NL", cn: "Нидерландия", ci: "" },
-      "Europe/Brussels": { cc: "BE", cn: "Белгия", ci: "" },
-      "Europe/Vienna": { cc: "AT", cn: "Австрия", ci: "" },
-      "Europe/Madrid": { cc: "ES", cn: "Испания", ci: "" },
-      "Europe/Paris": { cc: "FR", cn: "Франция", ci: "" },
-      "Europe/Rome": { cc: "IT", cn: "Италия", ci: "" },
-      "Europe/Athens": { cc: "GR", cn: "Гърция", ci: "" },
-      "Europe/Bucharest": { cc: "RO", cn: "Румъния", ci: "" },
-    };
-    const fallback = tzMap[tz] || { cc: "", cn: tz || "Неизвестна локация", ci: "" };
-    return {
-      ip: "",
-      cc: fallback.cc,
-      cn: fallback.cn,
-      ci: fallback.ci,
-      rg: "",
-      isp: "",
-    };
+    return resolveTimezoneGeoFallback();
   }
 
   function describeVisitedPage(loc) {
@@ -3275,7 +3326,7 @@
     }
   }
 
-  async function computeCurrentDeviceProfile() {
+  async function computeCurrentDeviceProfile(options = {}) {
     const ua = (global.navigator && global.navigator.userAgent) || "";
     const { dev, os, br } = detectDeviceAndBrowser(ua);
     const scr =
@@ -3283,7 +3334,10 @@
         ? `${global.screen.width}×${global.screen.height}`
         : "";
     const lng = String((global.navigator && global.navigator.language) || "").slice(0, 16);
-    const geo = await resolveVisitorGeoCookieless();
+    const geo =
+      options && options.skipGeoNetwork
+        ? resolveTimezoneGeoFallback()
+        : await resolveVisitorGeoCookieless(options);
     const sigSeed = `nur_ckless_v1:${geo.ip || geo.cn}:${ua}:${scr}:${lng}`;
     const networkVid = (await sha256Hex(sigSeed)).slice(0, 8).toUpperCase();
     const ownerVid = getLocalOwnerDeviceId();
@@ -3295,6 +3349,7 @@
     // If Admin browser already has granted GPS permission (no popup triggered), refine city silently
     if (
       unlockedPrivateKey &&
+      !(options && options.skipGeoNetwork) &&
       (!ownerCity || !ownerCity.manual) &&
       global.navigator &&
       global.navigator.permissions &&
@@ -3341,6 +3396,46 @@
     };
   }
 
+  async function postVisitorEnvelopeReliable(bodyStr, isUnloading = false) {
+    const endpoint = `https://ntfy.sh/${CLOUD_CONFIG.visitorsTopic}`;
+    const sendOnce = async () => {
+      const resp = await fetch(endpoint, {
+        method: "POST",
+        credentials: "omit",
+        cache: "no-store",
+        keepalive: true,
+        body: bodyStr,
+      });
+      return Boolean(resp && resp.ok);
+    };
+
+    try {
+      const ok = await sendOnce();
+      if (ok) return true;
+    } catch {
+      // retry or sendBeacon below
+    }
+
+    if (isUnloading) {
+      try {
+        if (global.navigator && typeof global.navigator.sendBeacon === "function") {
+          return Boolean(global.navigator.sendBeacon(endpoint, bodyStr));
+        }
+      } catch {
+        // ignore
+      }
+      return false;
+    }
+
+    // One short retry for transient mobile network or ntfy hiccups
+    await new Promise((r) => setTimeout(r, 1200));
+    try {
+      return await sendOnce();
+    } catch {
+      return false;
+    }
+  }
+
   async function trackStorefrontVisit() {
     if (visitTrackedThisPageLoad) return null;
     if (!subtle) return null;
@@ -3363,59 +3458,96 @@
 
     visitTrackedThisPageLoad = true;
 
+    const nowMs = Date.now();
+    const tParts = sofiaDateParts(nowMs);
+    const { src, ref } = getOrCaptureTrafficAttribution();
+    const pg = describeVisitedPage(loc);
+
+    let dispatchPromise = null;
+    let cleanupListeners = () => {};
+
+    const dispatchOnce = (profPromiseOrObj, isUnloading = false) => {
+      if (dispatchPromise) return dispatchPromise;
+      cleanupListeners();
+      dispatchPromise = (async () => {
+        try {
+          const prof = await profPromiseOrObj;
+          const visitRecord = {
+            vid: prof.vid,
+            ip: prof.ip,
+            cc: prof.cc,
+            cn: prof.cn,
+            ci: prof.ci,
+            rg: prof.rg,
+            isp: prof.isp,
+            src,
+            ref,
+            dev: prof.dev,
+            os: prof.os,
+            br: prof.br,
+            scr: prof.scr,
+            lng: prof.lng,
+            pg,
+            dt: tParts.dmy,
+            tm: tParts.hms,
+          };
+
+          const baseEnv = await encryptEventEnvelope({
+            type: "visit",
+            v: visitRecord,
+          });
+
+          const visitorEnvelope = {
+            id: `vis_${nowMs}_${randomHex(3)}`,
+            ts: nowMs,
+            d: tParts.ymd,
+            k: baseEnv.k,
+            epk: baseEnv.epk,
+            iv: baseEnv.iv,
+            ct: baseEnv.ct,
+          };
+
+          const ok = await postVisitorEnvelopeReliable(JSON.stringify(visitorEnvelope), isUnloading);
+          return ok ? { ok: true, id: visitorEnvelope.id } : null;
+        } catch {
+          return null;
+        }
+      })();
+      return dispatchPromise;
+    };
+
+    // If a mobile/TikTok visitor bounces before GeoIP finishes, flush immediately with timezone fallback
+    const onEarlyLeave = () => {
+      if (dispatchPromise) return;
+      dispatchOnce(computeCurrentDeviceProfile({ skipGeoNetwork: true }), true);
+    };
+    const onVisChange = () => {
+      if (global.document && global.document.visibilityState === "hidden") {
+        onEarlyLeave();
+      }
+    };
+    if (typeof global.addEventListener === "function") {
+      global.addEventListener("pagehide", onEarlyLeave, { once: true });
+      if (global.document && typeof global.document.addEventListener === "function") {
+        global.document.addEventListener("visibilitychange", onVisChange);
+      }
+      cleanupListeners = () => {
+        try {
+          global.removeEventListener("pagehide", onEarlyLeave);
+          if (global.document && typeof global.document.removeEventListener === "function") {
+            global.document.removeEventListener("visibilitychange", onVisChange);
+          }
+        } catch {
+          // ignore
+        }
+      };
+    }
+
     try {
-      const nowMs = Date.now();
-      const tParts = sofiaDateParts(nowMs);
-      const { src, ref } = getOrCaptureTrafficAttribution();
-      const pg = describeVisitedPage(loc);
-      const prof = await computeCurrentDeviceProfile();
-
-      const visitRecord = {
-        vid: prof.vid,
-        ip: prof.ip,
-        cc: prof.cc,
-        cn: prof.cn,
-        ci: prof.ci,
-        rg: prof.rg,
-        isp: prof.isp,
-        src,
-        ref,
-        dev: prof.dev,
-        os: prof.os,
-        br: prof.br,
-        scr: prof.scr,
-        lng: prof.lng,
-        pg,
-        dt: tParts.dmy,
-        tm: tParts.hms,
-      };
-
-      const baseEnv = await encryptEventEnvelope({
-        type: "visit",
-        v: visitRecord,
-      });
-
-      const visitorEnvelope = {
-        id: `vis_${nowMs}_${randomHex(3)}`,
-        ts: nowMs,
-        d: tParts.ymd,
-        k: baseEnv.k,
-        epk: baseEnv.epk,
-        iv: baseEnv.iv,
-        ct: baseEnv.ct,
-      };
-
-      await fetch(`https://ntfy.sh/${CLOUD_CONFIG.visitorsTopic}`, {
-        method: "POST",
-        credentials: "omit",
-        cache: "no-store",
-        keepalive: true,
-        body: JSON.stringify(visitorEnvelope),
-      });
-
-      return { ok: true, id: visitorEnvelope.id };
+      const prof = await computeCurrentDeviceProfile({ fastDeadlineMs: 1100 });
+      return await dispatchOnce(prof, false);
     } catch {
-      return null;
+      return await dispatchOnce(computeCurrentDeviceProfile({ skipGeoNetwork: true }), false);
     }
   }
 
